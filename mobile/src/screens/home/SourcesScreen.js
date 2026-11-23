@@ -75,7 +75,6 @@ export default function SourcesScreen({ navigation }) {
         <View style={s.header}>
           <View>
             <Text style={s.headerTitle}>Sources & References</Text>
-            <Text style={s.headerSub}>MediFirst App v1.0.0</Text>
           </View>
           <TouchableOpacity onPress={() => navigation.goBack()} style={s.closeBtn} activeOpacity={0.8}>
             <Ionicons name="close" size={22} color="#fff" />
@@ -130,7 +129,7 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: '#e74c3c',
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 0) + 30 : 67,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 0) + 25 : 67,
     paddingBottom: 14,
   },
   closeBtn: {
@@ -145,11 +144,7 @@ const s = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     color: '#fff',
-  },
-  headerSub: {
-    fontSize: 12.5,
-    color: 'rgba(255,255,255,0.75)',
-    marginTop: 1,
+
   },
   disclaimer: {
     flexDirection: 'row',

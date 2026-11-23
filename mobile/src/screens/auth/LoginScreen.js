@@ -42,8 +42,14 @@ export default function LoginScreen({ navigation }) {
 
         {/* ══ HEADER ══ */}
         <View style={styles.header}>
-          {/* Welcome row */}
           <View style={styles.welcomeRow}>
+            <TouchableOpacity
+              onPress={() => navigation.goBack()}
+              style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', marginRight: 10 }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="chevron-back" size={24} color="#fff" />
+            </TouchableOpacity>
             <View style={styles.welcomeIconWrap}>
               <Ionicons name="person" size={26} color="#fff" />
             </View>

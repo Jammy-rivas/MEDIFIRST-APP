@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Linking, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Linking, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSelector, useDispatch } from 'react-redux';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -7,6 +7,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import { logout } from '../../store/authSlice';
 import api from '../../api/axiosConfig';
+import useCallLogger from '../../utils/useCallLogger';
 
 const BLOOD_TYPES    = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-', 'Unknown'];
 const URGENCY_COLORS = { critical: '#e74c3c', high: '#e67e22', medium: '#2980b9', low: '#27ae60' };
@@ -54,11 +55,13 @@ export function ProfileProvider({ children }) {
   const [isDownloaded,     setIsDownloaded]     = useState(false);
   const [downloading,      setDownloading]      = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
+  const [promptVisible,    setPromptVisible]    = useState(false);
+  const PROFILE_PROMPT_KEY = 'medifirst_profile_prompt_dismissed';
 
   const GUIDES_DOWNLOAD_KEY = 'medifirst_guides_downloaded';
   const TOTAL_GUIDES        = 9;
 
-  const CALL_KEY  = `medifirst_call_history_${userId}`;
+  // Call history now lives on the backend (/api/call-logs); only the photo stays local.
   const PHOTO_KEY = `medifirst_profile_image_${userId}`;
 
   const fetchProfile = async () => {
@@ -75,21 +78,38 @@ export function ProfileProvider({ children }) {
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
   };
+
   const loadCalls = async () => {
-    try { const r = await AsyncStorage.getItem(CALL_KEY); if (r) setCallHistory(JSON.parse(r)); } catch (_) {}
+    if (isGuest) return;
+    try {
+      const r = await api.get('/call-logs');
+      setCallHistory(r.data.logs || []);
+    } catch (_) { /* keep the current list if the request fails */ }
   };
+
   const loadPhoto = async () => {
     try { const s = await AsyncStorage.getItem(PHOTO_KEY); if (s) setProfileImage(s); } catch (_) {}
   };
 
   useEffect(() => { fetchProfile(); loadPhoto(); checkDownloaded(); }, []);
-  useFocusEffect(useCallback(() => { loadCalls(); }, [userId]));
+  useFocusEffect(useCallback(() => { loadCalls(); }, [userId, isGuest]));
 
   const checkDownloaded = async () => {
-    try { const v = await AsyncStorage.getItem(GUIDES_DOWNLOAD_KEY); if (v === 'true') setIsDownloaded(true); } catch (_) {}
+    try {
+      const [v, dismissed] = await Promise.all([
+        AsyncStorage.getItem(GUIDES_DOWNLOAD_KEY),
+        AsyncStorage.getItem(PROFILE_PROMPT_KEY),
+      ]);
+      if (v === 'true') setIsDownloaded(true);
+      if (v !== 'true' && dismissed !== 'true') {
+        setTimeout(() => setPromptVisible(true), 800);
+      }
+    } catch (_) {}
   };
 
-  const handleDownload = async () => {
+  const handleDownload = async (fromPrompt = false) => {
+    if (downloading) return;
+    if (fromPrompt) setPromptVisible(false);
     if (isDownloaded) {
       Alert.alert('Already Downloaded', `All ${TOTAL_GUIDES} guides are saved on your device and work without internet.`, [
         { text: 'Remove Download', style: 'destructive', onPress: confirmRemove },
@@ -105,6 +125,7 @@ export function ProfileProvider({ children }) {
         setDownloadProgress(i);
       }
       await AsyncStorage.setItem(GUIDES_DOWNLOAD_KEY, 'true');
+      await AsyncStorage.setItem(PROFILE_PROMPT_KEY, 'true');
       setIsDownloaded(true);
       Alert.alert('All Guides Saved!', `${TOTAL_GUIDES} first-aid guides are now on your device. They will load instantly even without internet or an account.`);
     } catch (_) {
@@ -114,8 +135,19 @@ export function ProfileProvider({ children }) {
       setDownloadProgress(0);
     }
   };
+
   const confirmRemove = async () => {
-    try { await AsyncStorage.removeItem(GUIDES_DOWNLOAD_KEY); setIsDownloaded(false); } catch (_) {}
+    try {
+      await AsyncStorage.removeItem(GUIDES_DOWNLOAD_KEY);
+      setIsDownloaded(false);
+    } catch (_) {}
+  };
+
+  const dismissPrompt = async () => {
+    setPromptVisible(false);
+    try {
+      await AsyncStorage.setItem(PROFILE_PROMPT_KEY, 'true');
+    } catch (_) {}
   };
 
   const showPhotoOptions = () => Alert.alert('Select Photo', 'Choose source', [
@@ -150,17 +182,25 @@ export function ProfileProvider({ children }) {
   const savePhoto   = async (uri) => { setProfileImage(uri); try { await AsyncStorage.setItem(PHOTO_KEY, uri); } catch (_) {} };
   const removePhoto = async ()    => { setProfileImage(null); try { await AsyncStorage.removeItem(PHOTO_KEY); } catch (_) {} };
 
-  const logCall = async (number, label) => {
-    const entry   = { number, label, timestamp: new Date().toISOString(), id: Date.now().toString() };
-    const updated = [entry, ...callHistory].slice(0, 50);
-    setCallHistory(updated);
-    try { await AsyncStorage.setItem(CALL_KEY, JSON.stringify(updated)); } catch (_) {}
-    Linking.openURL('tel:' + number);
-  };
+  // Dials the number; saved to history only if the user confirms the call was made.
+  const dialAndLog = useCallLogger({
+    canLog: !isGuest,
+    onLogged: (log) => setCallHistory(prev => [log, ...prev].slice(0, 50)),
+  });
+  const logCall = (number, label) => dialAndLog(number, label, 'contacts');
+
   const clearCalls = () => Alert.alert('Clear History', 'Remove all call history?', [
     { text: 'Cancel', style: 'cancel' },
-    { text: 'Clear', style: 'destructive', onPress: async () => { setCallHistory([]); await AsyncStorage.removeItem(CALL_KEY); } },
+    { text: 'Clear', style: 'destructive', onPress: async () => {
+      try {
+        await api.delete('/call-logs');
+        setCallHistory([]);
+      } catch {
+        Alert.alert('Error', 'Could not clear call history. Please try again.');
+      }
+    } },
   ]);
+
   const saveMedical = async () => {
     try {
       setSaving(true);
@@ -174,10 +214,12 @@ export function ProfileProvider({ children }) {
     } catch { Alert.alert('Error', 'Failed to update profile.'); }
     finally { setSaving(false); }
   };
+
   const handleLogout = () => Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Sign Out', style: 'destructive', onPress: () => dispatch(logout()) },
   ]);
+
   const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 
   const value = {
@@ -186,7 +228,7 @@ export function ProfileProvider({ children }) {
     saving, callHistory, profileImage, pickPhoto, logCall, clearCalls,
     saveMedical, handleLogout, fmtDate, fetchProfile,
     setShowPrivacy, setShowFeedback, setShowAbout, setShowEdit,
-    isDownloaded, downloading, downloadProgress, handleDownload,
+    isDownloaded, downloading, downloadProgress, promptVisible, handleDownload, dismissPrompt,
   };
 
   return <ProfileCtx.Provider value={value}>{children}</ProfileCtx.Provider>;
@@ -197,21 +239,20 @@ export function SectionHeader({ title, icon, onBack }) {
   return (
     <View>
       <View style={hS.header}>
-        <View style={hS.headerIcon}><Ionicons name={icon} size={20} color="#fff" /></View>
+        <TouchableOpacity onPress={onBack} style={hS.headerBackBtn} activeOpacity={0.85}>
+          <Ionicons name="chevron-back" size={24} color="#fff" />
+        </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={hS.headerTitle}>{title}</Text>
         </View>
-        <TouchableOpacity onPress={onBack} style={hS.headerCloseBtn} activeOpacity={0.85}>
-          <Ionicons name="close" size={22} color="#fff" />
-        </TouchableOpacity>
       </View>
     </View>
   );
 }
 
 const hS = StyleSheet.create({
-  header:         { flexDirection: 'row', alignItems: 'center', backgroundColor: '#e74c3c', paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
+  header:         { flexDirection: 'row', alignItems: 'center', backgroundColor: '#e74c3c', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 14, gap: 12 },
   headerIcon:     { width: 44, height: 44, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },
   headerTitle:    { fontSize: 18, fontWeight: '800', color: '#fff' },
-  headerCloseBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
+  headerBackBtn:  { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
 });

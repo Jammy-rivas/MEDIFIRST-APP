@@ -4,15 +4,14 @@ const hospitalController = require('../controllers/hospitalController');
 const authMiddleware = require('../middlewares/authMiddleware');
 const adminMiddleware = require('../middlewares/adminMiddleware');
 
-// Public (any logged-in user) read — used by the locator screen
-router.use(authMiddleware);
+// Public: guests and signed-in users
 router.get('/', hospitalController.getHospitals);
+router.get('/nearby', hospitalController.getNearbyHospitals);
 
 // Admin-only management
-router.use(adminMiddleware);
-router.get('/admin', hospitalController.getAllHospitals);
-router.post('/admin', hospitalController.createHospital);
-router.put('/admin/:id', hospitalController.updateHospital);
-router.delete('/admin/:id', hospitalController.deleteHospital);
+router.get('/admin', authMiddleware, adminMiddleware, hospitalController.getAllHospitals);
+router.post('/admin', authMiddleware, adminMiddleware, hospitalController.createHospital);
+router.put('/admin/:id', authMiddleware, adminMiddleware, hospitalController.updateHospital);
+router.delete('/admin/:id', authMiddleware, adminMiddleware, hospitalController.deleteHospital);
 
 module.exports = router;

@@ -6,70 +6,116 @@ import { useNavigation } from '@react-navigation/native';
 import api from '../../api/axiosConfig';
 import { SectionHeader, useProfile } from './ProfileContext';
 
+const RELATIONSHIPS = ['Mom','Dad','Mother','Father','Spouse','Husband','Wife','Brother','Sister','Sibling','Son','Daughter','Child','Friend','Guardian','Partner','Other'];
+const NAME_RE = /^[A-Za-z][A-Za-z .'\-/]*$/;
+const EMPTY_FORM = { name: '', relationship: '', relationshipCustom: '', phoneNumber: '' };
+
+const validateName = (v) => {
+  const t = (v || '').trim();
+  if (!t) return 'Name is required.';
+  if (t.length < 2) return 'Name is too short.';
+  if (!NAME_RE.test(t)) return 'Use letters only (no numbers or symbols).';
+  return '';
+};
+const validateRelationship = (v) => {
+  const t = (v || '').trim();
+  if (!t) return 'Relationship is required.';
+  if (t.length < 2) return 'Relationship is too short.';
+  if (!NAME_RE.test(t)) return 'Enter a real relationship (e.g. Mom, Spouse), letters only.';
+  return '';
+};
+const validatePhone = (v) => {
+  const t = (v || '').trim();
+  if (!t) return 'Phone number is required.';
+  if (/[A-Za-z]/.test(t)) return 'Phone number must contain digits only.';
+  const digits = t.replace(/[\s\-()]/g, '');
+  if (/^\+?63\d{10}$/.test(digits)) return '';
+  if (/^09\d{9}$/.test(digits)) return '';
+  if (digits.length < 10) return 'Phone number is too short.';
+  if (digits.length > 13) return 'Phone number is too long.';
+  return 'Enter a valid PH mobile number (e.g. 0912 345 6789 or +63 912 345 6789).';
+};
+
 export default function ContactsScreen() {
   const navigation = useNavigation();
   const { logCall } = useProfile();
   const { isGuest } = useSelector((state) => state.auth);
-  const [contacts, setContacts] = useState([]);
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm]         = useState({ name: '', relationship: '', phoneNumber: '' });
-  const [errors, setErrors]     = useState({});
+  const [contacts, setContacts]           = useState([]);
+  const [showForm, setShowForm]           = useState(false);
+  const [form, setForm]                   = useState(EMPTY_FORM);
+  const [errors, setErrors]               = useState({});
   const [showRelPicker, setShowRelPicker] = useState(false);
-  const [saving, setSaving]     = useState(false);
-  const [loading, setLoading]   = useState(true);
+  const [saving, setSaving]               = useState(false);
+  const [loading, setLoading]             = useState(true);
 
-  const RELATIONSHIPS = ['Mom','Dad','Mother','Father','Spouse','Husband','Wife','Brother','Sister','Sibling','Son','Daughter','Child','Friend','Guardian','Partner','Other'];
-  const NAME_RE = /^[A-Za-z][A-Za-z .'\-/]*$/;
-  const validateName = (v) => {
-    const t = (v || '').trim();
-    if (!t) return 'Name is required.';
-    if (t.length < 2) return 'Name is too short.';
-    if (!NAME_RE.test(t)) return 'Use letters only (no numbers or symbols).';
-    return '';
-  };
-  const validateRelationship = (v) => {
-    const t = (v || '').trim();
-    if (!t) return 'Relationship is required.';
-    if (t.length < 2) return 'Relationship is too short.';
-    if (!NAME_RE.test(t)) return 'Enter a real relationship (e.g. Mom, Spouse) — letters only.';
-    return '';
-  };
-  const validatePhone = (v) => {
-    const t = (v || '').trim();
-    if (!t) return 'Phone number is required.';
-    if (/[A-Za-z]/.test(t)) return 'Phone number must contain digits only.';
-    const digits = t.replace(/[\s\-()]/g, '');
-    if (/^\+?63\d{10}$/.test(digits)) return '';
-    if (/^09\d{9}$/.test(digits)) return '';
-    if (digits.length < 10) return 'Phone number is too short.';
-    if (digits.length > 13) return 'Phone number is too long.';
-    return 'Enter a valid PH mobile number (e.g. 0912 345 6789 or +63 912 345 6789).';
-  };
-  const validateAll = () => ({ name: validateName(form.name), relationship: validateRelationship(form.relationship), phoneNumber: validatePhone(form.phoneNumber) });
+  // The relationship that will be saved: the picked value, or the typed text when "Other" is chosen.
+  const effectiveRelationship = () =>
+    form.relationship === 'Other' ? (form.relationshipCustom || '').trim() : form.relationship;
+
+  const validateAll = () => ({
+    name: validateName(form.name),
+    relationship: form.relationship === 'Other' && !form.relationshipCustom.trim()
+      ? 'Type your relationship.'
+      : validateRelationship(effectiveRelationship()),
+    phoneNumber: validatePhone(form.phoneNumber),
+  });
 
   useEffect(() => { fetchContacts(); }, []);
+
   const fetchContacts = async () => {
     try { const r = await api.get('/user/emergency-contacts'); setContacts(r.data.contacts || []); }
     catch (e) { console.error(e); } finally { setLoading(false); }
   };
+
   const addContact = async () => {
     const errs = validateAll();
     setErrors(errs);
-    if (errs.name || errs.relationship || errs.phoneNumber) { Alert.alert('Check Your Entry', 'Please fix the highlighted fields.'); return; }
+    if (errs.name || errs.relationship || errs.phoneNumber) {
+      Alert.alert('Check Your Entry', 'Please fix the highlighted fields.');
+      return;
+    }
+
+    const cleanNewPhone = form.phoneNumber.replace(/[\s\-()]/g, '');
+    const isDuplicate = contacts.some(c => c.phoneNumber.replace(/[\s\-()]/g, '') === cleanNewPhone);
+    if (isDuplicate) {
+      Alert.alert('Duplicate Number', 'This phone number is already saved in your emergency contacts.');
+      return;
+    }
+
     try {
       setSaving(true);
-      await api.post('/user/emergency-contacts', form);
-      await fetchContacts(); setForm({ name: '', relationship: '', phoneNumber: '' }); setErrors({}); setShowForm(false);
-    } catch { Alert.alert('Error', 'Failed to add contact.'); } finally { setSaving(false); }
+      // Send only the fields the backend stores.
+      await api.post('/user/emergency-contacts', {
+        name:         form.name.trim(),
+        relationship: effectiveRelationship(),
+        phoneNumber:  form.phoneNumber.trim(),
+      });
+      await fetchContacts();
+      setForm(EMPTY_FORM);
+      setErrors({});
+      setShowForm(false);
+    } catch {
+      Alert.alert('Error', 'Failed to add contact.');
+    } finally {
+      setSaving(false);
+    }
   };
+
   const deleteContact = (id, name) => Alert.alert('Remove Contact', 'Remove ' + name + '?', [
     { text: 'Cancel', style: 'cancel' },
-    { text: 'Remove', style: 'destructive', onPress: async () => { await api.delete('/user/emergency-contacts/' + id); fetchContacts(); } },
+    { text: 'Remove', style: 'destructive', onPress: async () => {
+      try {
+        await api.delete('/user/emergency-contacts/' + id);
+        fetchContacts();
+      } catch {
+        Alert.alert('Error', 'Could not remove contact. Please try again.');
+      }
+    } },
   ]);
 
-  const AVATAR_COLORS = { mom:'#e74c3c', dad:'#e74c3c', mother:'#e74c3c', father:'#e74c3c', spouse:'#8e44ad', wife:'#8e44ad', husband:'#8e44ad', friend:'#2980b9', sibling:'#27ae60', brother:'#27ae60', sister:'#27ae60' };
-  const getInitials   = (n) => n.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
-  const getColor      = (rel) => AVATAR_COLORS[rel?.toLowerCase()] || '#e74c3c';
+  const AVATAR_COLORS = { mom:'#e74c3c', dad:'#e74c3c', mother:'#e74c3c', father:'#e74c3c', spouse:'#e74c3c', wife:'#e74c3c', husband:'#e74c3c', friend:'#e74c3c', sibling:'#e74c3c', brother:'#e74c3c', sister:'#e74c3c' };
+  const getInitials = (n) => n.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+  const getColor    = (rel) => AVATAR_COLORS[rel?.toLowerCase()] || '#e74c3c';
 
   return (
     <View style={s.root}>
@@ -84,15 +130,14 @@ export default function ContactsScreen() {
           <View style={s.center}><ActivityIndicator size="small" color="#e74c3c" /></View>
         ) : (
           <>
-            <View style={s.secHeader}>
-              <Text style={s.secLabel}>Emergency Contacts</Text>
-              {!isGuest && (
+            {!isGuest && (
+              <View style={s.secHeader}>
                 <TouchableOpacity style={[s.addBtn, showForm && { backgroundColor: '#aaa' }]} onPress={() => setShowForm(!showForm)}>
                   <Ionicons name={showForm ? 'close' : 'add'} size={14} color="#fff" />
                   <Text style={s.addBtnTxt}>{showForm ? 'Cancel' : 'Add'}</Text>
                 </TouchableOpacity>
-              )}
-            </View>
+              </View>
+            )}
 
             {isGuest && (
               <View style={s.guestNote}>
@@ -103,47 +148,61 @@ export default function ContactsScreen() {
 
             {showForm && (
               <View style={s.featureCard}>
-                <View style={[s.featureCardIcon, { backgroundColor: '#e8f4fb' }]}>
-                  <Ionicons name="person-add" size={22} color="#2980b9" />
+                <View style={s.featureCardIcon}>
+                  <Ionicons name="people" size={26} color="#e74c3c" />
                 </View>
                 <Text style={s.featureCardTitle}>New Emergency Contact</Text>
-                {[
-                  { val: form.name,         key: 'name',          ph: 'Full Name ',   kb: 'default',   label: 'Full Name' },
-                  { val: form.phoneNumber,  key: 'phoneNumber',   ph: 'Phone Number ', kb: 'phone-pad', label: 'Phone Number' },
-                ].map(f => (
-                  <View key={f.key} style={{ marginBottom: 4 }}>
-                    <TextInput
-                      style={[s.textArea, errors[f.key] && s.inputError]}
-                      value={f.val}
-                      onChangeText={v => { setForm({ ...form, [f.key]: v }); if (errors[f.key]) setErrors({ ...errors, [f.key]: '' }); }}
-                      placeholder={f.ph}
-                      placeholderTextColor="#ccc"
-                      keyboardType={f.kb}
-                      autoCapitalize={f.key === 'phoneNumber' ? 'none' : 'words'}
-                    />
-                    {errors[f.key] ? <Text style={s.fieldError}>{errors[f.key]}</Text> : null}
-                  </View>
-                ))}
+
+                <View style={{ marginBottom: 4 }}>
+                  <TextInput
+                    style={[s.textArea, errors.name && s.inputError]}
+                    value={form.name}
+                    onChangeText={v => { setForm({ ...form, name: v }); if (errors.name) setErrors({ ...errors, name: '' }); }}
+                    placeholder="Full Name"
+                    placeholderTextColor="#ccc"
+                    autoCapitalize="words"
+                  />
+                  {errors.name ? <Text style={s.fieldError}>{errors.name}</Text> : null}
+                </View>
+
+                <View style={{ marginBottom: 4 }}>
+                  <TextInput
+                    style={[s.textArea, errors.phoneNumber && s.inputError]}
+                    value={form.phoneNumber}
+                    onChangeText={v => { setForm({ ...form, phoneNumber: v }); if (errors.phoneNumber) setErrors({ ...errors, phoneNumber: '' }); }}
+                    placeholder="Phone Number"
+                    placeholderTextColor="#ccc"
+                    keyboardType="phone-pad"
+                    autoCapitalize="none"
+                  />
+                  {errors.phoneNumber ? <Text style={s.fieldError}>{errors.phoneNumber}</Text> : null}
+                </View>
+
                 <Text style={s.fieldLabel}>Relationship</Text>
                 <TouchableOpacity style={[s.dropdownBtn, errors.relationship && s.inputError]} onPress={() => setShowRelPicker(true)} activeOpacity={0.85}>
                   <Text style={form.relationship ? s.dropdownBtnTxt : s.dropdownPlaceholder}>
-                    {form.relationship || 'Select relationship (e.g. Mom, Spouse)'}
+                    {form.relationship === 'Other'
+                      ? (form.relationshipCustom || 'Other (type below)')
+                      : (form.relationship || 'Select relationship (e.g. Mom, Spouse)')}
                   </Text>
                   <Ionicons name="chevron-down" size={18} color="#999" />
                 </TouchableOpacity>
                 {errors.relationship ? <Text style={s.fieldError}>{errors.relationship}</Text> : null}
+
+                {/* Stays visible while "Other" is selected, so typing works. */}
                 {form.relationship === 'Other' && (
                   <View style={{ marginTop: 8 }}>
                     <TextInput
                       style={[s.textArea, errors.relationship && s.inputError]}
-                      value={form.relationshipCustom || ''}
-                      onChangeText={v => { setForm({ ...form, relationship: v.trim() }); if (errors.relationship) setErrors({ ...errors, relationship: '' }); }}
+                      value={form.relationshipCustom}
+                      onChangeText={v => { setForm({ ...form, relationshipCustom: v }); if (errors.relationship) setErrors({ ...errors, relationship: '' }); }}
                       placeholder="Type relationship (letters only)"
                       placeholderTextColor="#ccc"
                       autoCapitalize="words"
                     />
                   </View>
                 )}
+
                 <Modal visible={showRelPicker} transparent animationType="slide" onRequestClose={() => setShowRelPicker(false)}>
                   <View style={s.pickerOverlay}>
                     <View style={s.pickerSheet}>
@@ -151,7 +210,16 @@ export default function ContactsScreen() {
                       <Text style={s.pickerTitle}>Select Relationship</Text>
                       <ScrollView style={s.pickerList} keyboardShouldPersistTaps="handled">
                         {RELATIONSHIPS.map(r => (
-                          <TouchableOpacity key={r} style={[s.pickerItem, form.relationship === r && s.pickerItemOn]} onPress={() => { setForm({ ...form, relationship: r }); setErrors({ ...errors, relationship: '' }); setShowRelPicker(false); }} activeOpacity={0.8}>
+                          <TouchableOpacity
+                            key={r}
+                            style={[s.pickerItem, form.relationship === r && s.pickerItemOn]}
+                            onPress={() => {
+                              setForm({ ...form, relationship: r, relationshipCustom: r === 'Other' ? form.relationshipCustom : '' });
+                              setErrors({ ...errors, relationship: '' });
+                              setShowRelPicker(false);
+                            }}
+                            activeOpacity={0.8}
+                          >
                             <Text style={[s.pickerItemTxt, form.relationship === r && s.pickerItemTxtOn]}>{r}</Text>
                             {form.relationship === r && <Ionicons name="checkmark" size={18} color="#e74c3c" />}
                           </TouchableOpacity>
@@ -163,6 +231,7 @@ export default function ContactsScreen() {
                     </View>
                   </View>
                 </Modal>
+
                 <TouchableOpacity style={s.saveBtn} onPress={addContact} disabled={saving} activeOpacity={0.85}>
                   {saving ? <ActivityIndicator size="small" color="#fff" /> : <><Ionicons name="person-add" size={14} color="#fff" /><Text style={s.saveBtnTxt}>Add Contact</Text></>}
                 </TouchableOpacity>
@@ -176,9 +245,11 @@ export default function ContactsScreen() {
                 </View>
                 <Text style={s.emptyTitle}>No Contacts Yet</Text>
                 <Text style={s.emptyDesc}>Add emergency contacts so responders can reach your family.</Text>
-                <TouchableOpacity style={[s.saveBtn, { marginTop: 20, paddingHorizontal: 28 }]} onPress={() => setShowForm(true)}>
-                  <Ionicons name="add" size={14} color="#fff" /><Text style={s.saveBtnTxt}>Add First Contact</Text>
-                </TouchableOpacity>
+                {!isGuest && (
+                  <TouchableOpacity style={[s.saveBtn, { marginTop: 20, paddingHorizontal: 28 }]} onPress={() => setShowForm(true)} activeOpacity={0.85}>
+                    <Ionicons name="add" size={14} color="#fff" /><Text style={s.saveBtnTxt}>Add First Contact</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             ) : (
               contacts.map(c => (
@@ -189,11 +260,9 @@ export default function ContactsScreen() {
                   <View style={s.contactBody}>
                     <Text style={s.contactName}>{c.name}</Text>
                     <View style={s.contactMeta}>
-                      <Ionicons name="heart-outline" size={10} color="#ccc" />
                       <Text style={s.contactRel}>{c.relationship}</Text>
                     </View>
                     <View style={s.contactMeta}>
-                      <Ionicons name="call-outline" size={10} color="#e74c3c" />
                       <Text style={s.contactPhone}>{c.phoneNumber}</Text>
                     </View>
                   </View>
@@ -223,12 +292,11 @@ const s = StyleSheet.create({
   scroll: { flex: 1 },
   scrollPad: { padding: 14, paddingTop: 16 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 40 },
-  secHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
-  secLabel:  { fontSize: 17, fontWeight: '900', color: '#1a1a2e' },
+  secHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginBottom: 14 },
   guestNote: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#fef9ef', borderWidth: 1, borderColor: '#fbe3bf', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 12 },
   guestNoteTxt: { fontSize: 12, color: '#b9770e', fontWeight: '600', flex: 1, flexWrap: 'wrap' },
   featureCard:     { backgroundColor: '#fff', borderRadius: 18, padding: 18, marginBottom: 12, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8 },
-  featureCardIcon: { width: 48, height: 48, borderRadius: 14, justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
+  featureCardIcon: { width: 48, height: 48, justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
   featureCardTitle:{ fontSize: 15, fontWeight: '900', color: '#1a1a2e', marginBottom: 10 },
   textArea: { borderWidth: 1.5, borderColor: '#eee', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#333', backgroundColor: '#fafafa', marginBottom: 10, textAlignVertical: 'top', minHeight: 60 },
   inputError: { borderColor: '#e74c3c', backgroundColor: '#fff5f5' },

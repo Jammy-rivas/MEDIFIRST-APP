@@ -8,6 +8,7 @@ import { useDispatch } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { logout, setAuthInitialRoute } from '../../store/authSlice';
+import * as Location from 'expo-location';
 import { setUnread, clearUnread, loadGuestSeenIds, loadDismissedIds, computeUnread, markGuestAllSeen, markGuestOneSeen } from '../../store/notifSlice';
 import { loadAlertsWithCache } from '../../api/alertsCache';
 
@@ -20,23 +21,13 @@ const TOTAL_GUIDES          = 9;
 const MEMBER_PERKS = [
   { icon: 'people',   color: '#2980b9', bg: '#e8f4fb', label: 'Emergency\nContacts' },
   { icon: 'person',   color: '#8e44ad', bg: '#f5eef8', label: 'Medical\nProfile' },
-  { icon: 'send',     color: '#e67e22', bg: '#fef5ec', label: 'Location\nSMS' },
+  { icon: 'location', color: '#27ae60', bg: '#e9f7ef', label: 'Location\nSMS' },
   { icon: 'time',     color: '#c0392b', bg: '#fdecea', label: 'Call\nHistory' },
   { icon: 'heart',    color: '#e74c3c', bg: '#fdecea', label: 'Health\nTips' },
-  { icon: 'chatbubbles', color: '#16a085', bg: '#e8f8f5', label: 'MediFirst\nAI' },
+  { icon: 'chatbubbles', color: '#e74c3c', bg: '#fdecea', label: 'MediFirst\nAI' },
 ];
 
-const GUIDE_PREVIEWS = [
-  { id: 'local_cpr',        icon: 'heart',       color: '#e74c3c', label: 'CPR'          },
-  { id: 'local_choking',    icon: 'warning',     color: '#e67e22', label: 'Choking'      },
-  { id: 'local_burns',      icon: 'flame',       color: '#f39c12', label: 'Burns'        },
-  { id: 'local_bleeding',   icon: 'bandage',     color: '#c0392b', label: 'Bleeding'     },
-  { id: 'local_fractures',  icon: 'body',        color: '#8e44ad', label: 'Fractures'    },
-  { id: 'local_seizure',    icon: 'pulse',       color: '#2980b9', label: 'Seizure'      },
-  { id: 'local_stroke',     icon: 'medkit',      color: '#d35400', label: 'Stroke'       },
-  { id: 'local_heatstroke', icon: 'thermometer', color: '#f39c12', label: 'Heat Stroke'  },
-  { id: 'local_poison',     icon: 'skull',       color: '#27ae60', label: 'Poisoning'    },
-];
+
 
 // Same icon/color mapping as the logged-in NotificationsScreen so alerts read identically
 const ALERT_TYPE_META = {
@@ -84,12 +75,19 @@ export default function GuestHomeScreen({ navigation }) {
 
   const unsub = useRef(null);
   useEffect(() => {
-    unsub.current = navigation.addListener('focus', () => { loadAlerts(); });
+    unsub.current = navigation.addListener('focus', () => {});
     return () => { if (unsub.current) unsub.current(); };
   }, [navigation]);
 
   const initApp = async () => {
     try {
+      try {
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.status !== 'granted' && perm.canAskAgain) {
+          await Location.requestForegroundPermissionsAsync();
+        }
+      } catch (_) {}
+
       const [downloaded, launched] = await Promise.all([
         AsyncStorage.getItem(GUIDES_DOWNLOAD_KEY),
         AsyncStorage.getItem(FIRST_LAUNCH_KEY),
@@ -184,40 +182,11 @@ export default function GuestHomeScreen({ navigation }) {
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="transparent" translucent={true} />
 
-      {/* Offline Download Prompt Modal */}
-      <Modal visible={promptVisible} transparent animationType="fade" onRequestClose={dismissPrompt}>
-        <View style={styles.promptOverlay}>
-          <View style={styles.promptCard}>
-            <View style={styles.promptIconWrap}>
-              <Text style={styles.promptIcon}>↓</Text>
-            </View>
-            <Text style={styles.promptTitle}>Save Guides for Offline Use</Text>
-            <Text style={styles.promptDesc}>
-              Download all {TOTAL_GUIDES} first-aid guides to your device so they're available anytime — even without internet or an account.
-            </Text>
-            <View style={styles.promptChips}>
-              {GUIDE_PREVIEWS.map(g => (
-                <View key={g.id} style={[styles.promptChip, { borderColor: '#e74c3c40' }]}>
-                  <Text style={[styles.promptChipText, { color: '#e74c3c' }]}>{g.label}</Text>
-                </View>
-              ))}
-            </View>
-            <TouchableOpacity style={styles.promptDownloadBtn} onPress={() => handleDownload(true)} activeOpacity={0.85}>
-              <Text style={styles.promptDownloadBtnText}>Download Now</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.promptSkipBtn} onPress={dismissPrompt} activeOpacity={0.7}>
-              <Text style={styles.promptSkipText}>Maybe later</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
       <ScrollView
         style={styles.container}
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[styles.contentContainer, promptVisible && { paddingBottom: 130 }]}
         showsVerticalScrollIndicator={false}
-        stickyHeaderIndices={[0]}
-      >
+        stickyHeaderIndices={[0]}>
         {/* ══ HEADER ══ */}
         <SafeAreaView style={styles.appHeader}>
           <View style={styles.hdrInner}>
@@ -232,74 +201,50 @@ export default function GuestHomeScreen({ navigation }) {
               </View>
             </View>
             <View style={styles.hdrActions}>
-              <TouchableOpacity style={styles.hdrIconBtn} onPress={openSources} activeOpacity={0.85}>
-                <Ionicons name="information-circle-outline" size={20} color="#fff" />
+              <TouchableOpacity style={styles.hdrIconBtn} onPress={openAlerts} activeOpacity={0.85}>
+                <Ionicons name="notifications-outline" size={26} color="#fff" />
+                {unreadAlerts > 0 && <View style={styles.hdrBadgeDot} />}
               </TouchableOpacity>
+
             </View>
-          </View>
-          <View style={styles.hdrStrip}>
-            <Ionicons name="shield-checkmark" size={13} color="rgba(255,255,255,0.85)" />
-            <Text style={styles.hdrStripText}>Welcome! Explore Tools below.</Text>
           </View>
         </SafeAreaView>
 
         {/* Emergency */}
         <Animated.View style={{ opacity: fadeAnim, paddingHorizontal: 16, marginTop: 20, marginBottom: 4 }}>
-          <Text style={styles.sectionLabel}>EMERGENCY</Text>
-          <Text style={styles.sectionTitle}>Quick Access</Text>
+          <Text style={[styles.sectionTitle, { fontSize: 18 }]}>Emergency Tools</Text>
         </Animated.View>
         <Animated.View style={[styles.unifiedCard, { opacity: fadeAnim }]}>
-          <View style={styles.cardHeaderStrip}>
-            <Ionicons name="warning" size={14} color="#e74c3c" />
-            <Text style={styles.cardHeaderText}>Available Tools</Text>
-          </View>
+          {/* Header strip removed */}
           <TouchableOpacity style={styles.cardRow} onPress={handleCall911} activeOpacity={0.82}>
-            <View style={[styles.rowIcon, { backgroundColor: '#e74c3c' }]}><Ionicons name="call" size={20} color="#fff" /></View>
+            <View style={styles.rowIcon}><Ionicons name="call" size={22} color="#e74c3c" /></View>
             <View style={styles.rowText}><Text style={styles.rowTitle}>Call 911</Text><Text style={styles.rowSub}>Ambulance · Fire · Police</Text></View>
-            <View style={[styles.rowBadge, { backgroundColor: '#fdecea' }]}><Text style={styles.rowBadgeText}>CALL</Text></View>
+            <View style={styles.rowBadge}><Text style={[styles.rowBadgeText, { color: '#e74c3c' }]}>CALL</Text></View>
           </TouchableOpacity>
           <View style={styles.cardDivider} />
           <TouchableOpacity style={styles.cardRow} onPress={() => navigation.navigate('Hospital')} activeOpacity={0.82}>
-            <View style={[styles.rowIcon, { backgroundColor: '#27ae60' }]}><Ionicons name="location" size={20} color="#fff" /></View>
+            <View style={styles.rowIcon}><Ionicons name="location" size={22} color="#27ae60" /></View>
             <View style={styles.rowText}><Text style={styles.rowTitle}>Nearby Hospitals</Text><Text style={styles.rowSub}>Find emergency care near you</Text></View>
             <Ionicons name="chevron-forward" size={18} color="#ccc" />
           </TouchableOpacity>
           <View style={styles.cardDivider} />
           <TouchableOpacity style={styles.cardRow} onPress={() => navigation.navigate('Guides')} activeOpacity={0.82}>
-            <View style={[styles.rowIcon, { backgroundColor: '#2980b9' }]}><Ionicons name="book" size={20} color="#fff" /></View>
+            <View style={styles.rowIcon}><Ionicons name="book" size={22} color="#2980b9" /></View>
             <View style={styles.rowText}><Text style={styles.rowTitle}>First Aid Guides</Text><Text style={styles.rowSub}>CPR, burns, choking & more — offline</Text></View>
             <Ionicons name="chevron-forward" size={18} color="#ccc" />
           </TouchableOpacity>
           <View style={styles.cardDivider} />
           <TouchableOpacity style={styles.cardRow} onPress={() => navigation.navigate('Videos')} activeOpacity={0.82}>
-            <View style={[styles.rowIcon, { backgroundColor: '#16a085' }]}><Ionicons name="play-circle" size={20} color="#fff" /></View>
+            <View style={styles.rowIcon}><Ionicons name="play-circle" size={22} color="#16a085" /></View>
             <View style={styles.rowText}><Text style={styles.rowTitle}>Video Instructions</Text><Text style={styles.rowSub}>Watch how-to first aid videos</Text></View>
             <Ionicons name="chevron-forward" size={18} color="#ccc" />
           </TouchableOpacity>
           <View style={styles.cardDivider} />
-          <TouchableOpacity style={styles.cardRow} onPress={openAlerts} activeOpacity={0.82}>
-            <View style={styles.rowIconWrap}>
-              <View style={[styles.rowIcon, { backgroundColor: '#e67e22' }]}><Ionicons name="notifications" size={20} color="#fff" /></View>
-              {unreadAlerts > 0 && <View style={styles.iconDot} />}
-            </View>
-            <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>Alerts</Text>
-              <Text style={styles.rowSub}>Emergency alerts & announcements</Text>
-            </View>
-            {unreadAlerts > 0 && (
-              <View style={[styles.rowBadge, { backgroundColor: '#fdf0e5' }]}>
-                <Text style={[styles.rowBadgeText, { color: '#e67e22' }]}>+{unreadAlerts}</Text>
-              </View>
-            )}
-            <Ionicons name="chevron-forward" size={18} color="#ccc" />
-          </TouchableOpacity>
-          <View style={styles.cardDivider} />
-          {/* ══ DOWNLOAD GUIDES ══ */}
           <TouchableOpacity style={styles.cardRow} onPress={() => handleDownload(false)} disabled={downloading} activeOpacity={0.82}>
-            <View style={[styles.rowIcon, { backgroundColor: isDownloaded ? '#27ae60' : '#e74c3c' }]}>
+            <View style={styles.rowIcon}>
               {downloading
-                ? <ActivityIndicator size="small" color="#fff" />
-                : <Ionicons name={isDownloaded ? 'checkmark-circle' : 'download'} size={20} color="#fff" />}
+                ? <ActivityIndicator size="small" color="#27ae60" />
+                : <Ionicons name={isDownloaded ? 'checkmark-circle' : 'download'} size={22} color={isDownloaded ? '#27ae60' : '#e74c3c'} />}
             </View>
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>
@@ -315,36 +260,35 @@ export default function GuestHomeScreen({ navigation }) {
                 </Text>
               )}
             </View>
-            {!downloading && (
-              isDownloaded ? (
-                <View style={[styles.rowBadge, { backgroundColor: '#e9f7ef' }]}>
-                  <Text style={[styles.rowBadgeText, { color: '#27ae60' }]}>SAVED</Text>
-                </View>
-              ) : (
-                <Ionicons name="chevron-forward" size={18} color="#ccc" />
-              )
+            {!downloading && !isDownloaded && (
+              <Ionicons name="chevron-forward" size={18} color="#ccc" />
             )}
+          </TouchableOpacity>
+          <View style={styles.cardDivider} />
+          <TouchableOpacity style={styles.cardRow} onPress={() => navigation.navigate('Sources')} activeOpacity={0.82}>
+            <View style={styles.rowIcon}><Ionicons name="document-text" size={22} color="#8e44ad" /></View>
+            <View style={styles.rowText}><Text style={styles.rowTitle}>Sources & References</Text><Text style={styles.rowSub}>Medical guidelines & literature</Text></View>
+            <Ionicons name="chevron-forward" size={18} color="#ccc" />
           </TouchableOpacity>
         </Animated.View>
 
 
         {/* Sign up promo */}
         <Animated.View style={{ opacity: fadeAnim, paddingHorizontal: 16, marginTop: 24, marginBottom: 14 }}>
-          <Text style={styles.sectionLabel}>WITH A FREE ACCOUNT</Text>
-          <Text style={styles.sectionTitle}>Everything You Get</Text>
+          <Text style={[styles.sectionTitle, { fontSize: 18 }]}>Member Benefits</Text>
         </Animated.View>
         <Animated.View style={{ opacity: fadeAnim, paddingHorizontal: 16 }}>
           <View style={styles.perkGrid}>
             {MEMBER_PERKS.map((p) => (
               <View key={p.label} style={styles.perkCard}>
-                <View style={[styles.perkIconWrap, { backgroundColor: p.bg }]}><Ionicons name={p.icon} size={24} color={p.color} /></View>
+                <View style={styles.perkIconWrap}><Ionicons name={p.icon} size={22} color={p.color} /></View>
                 <Text style={styles.perkLabel}>{p.label}</Text>
               </View>
             ))}
           </View>
           <TouchableOpacity style={styles.registerBtn} onPress={handleSignUp} activeOpacity={0.85}>
             <Ionicons name="person-add" size={18} color="#fff" />
-            <Text style={styles.registerBtnText}>Create Free Account</Text>
+            <Text style={styles.registerBtnText}>Create Account</Text>
           </TouchableOpacity>
           <View style={styles.loginBtn}>
             <Text style={styles.loginBtnText}>Already have an account?</Text>
@@ -355,10 +299,55 @@ export default function GuestHomeScreen({ navigation }) {
         </Animated.View>
 
         <View style={styles.tipCard}>
-          <View style={styles.tipHeader}><Ionicons name="bulb" size={16} color="#f39c12" /><Text style={styles.tipTitle}>Quick Tip</Text></View>
-          <Text style={styles.tipText}>In any emergency, always <Text style={{ fontWeight: '700', color: '#c0392b' }}>call 911 first</Text> before attempting first aid.</Text>
+          <View style={styles.tipHeader}>
+            <Ionicons name="alert-circle" size={16} color="#f39c12" />
+            <Text style={styles.tipTitle}>Disclaimer</Text>
           </View>
+          <Text style={styles.tipText}>
+            This app provides general first-aid guidance for informational purposes only and is not a medical substitute. Always <Text style={{ fontWeight: '700', color: '#c0392b' }}>call 911</Text> or emergency services in an emergency.
+          </Text>
+        </View>
       </ScrollView>
+
+      {/* Offline Guides Download Banner - Non-intrusive bottom card above navbar */}
+      {promptVisible && (
+        <View style={styles.bottomPromptContainer}>
+          <View style={styles.bottomPromptCard}>
+            <View style={styles.bottomPromptHeader}>
+              <View style={styles.bottomPromptIconWrap}>
+                <Ionicons name="cloud-download-outline" size={20} color="#1e293b" />
+              </View>
+              <View style={styles.bottomPromptTextWrap}>
+                <Text style={styles.bottomPromptTitle}>Download First Aid Guides</Text>
+                <Text style={styles.bottomPromptDesc}>
+                  Download content guides so you will always have access the First Aid Guides with no internet.
+                </Text>
+              </View>
+            </View>
+            <View style={styles.bottomPromptActions}>
+              <TouchableOpacity
+                style={styles.bottomPromptSkipBtn}
+                onPress={dismissPrompt}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.bottomPromptSkipText}>No thanks</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.bottomPromptDownloadBtn}
+                onPress={() => handleDownload(true)}
+                activeOpacity={0.85}
+                disabled={downloading}
+              >
+                {downloading ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.bottomPromptDownloadBtnText}>Download</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -443,7 +432,7 @@ const styles = StyleSheet.create({
   hdrTitle:     { fontSize: 17, fontWeight: '900', color: '#fff', letterSpacing: 0.5, lineHeight: 20 },
   hdrSub:       { fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 0, fontStyle: 'italic' },
   hdrActions:   { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  hdrIconBtn:   { width: 40, height: 40, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.15)', justifyContent: 'center', alignItems: 'center' },
+  hdrIconBtn:    { width: 44, height: 44, justifyContent: 'center', alignItems: 'center', position: 'relative' },
   hdrStrip:     { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: 'rgba(0,0,0,0.12)', paddingHorizontal: 16, paddingVertical: 8 },
   hdrStripText: { fontSize: 13, color: 'rgba(255,255,255,0.88)', fontWeight: '500', flex: 1 },
 
@@ -455,13 +444,13 @@ const styles = StyleSheet.create({
   cardHeaderText:  { fontSize: 11, color: '#c0392b', fontWeight: '700', letterSpacing: 0.4 },
   cardRow:         { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 13 },
   cardDivider:     { height: 1, backgroundColor: '#f3f4f6', marginHorizontal: 16 },
-  rowIcon:         { width: 44, height: 44, borderRadius: 13, justifyContent: 'center', alignItems: 'center' },
+  rowIcon:         { width: 42, height: 42, justifyContent: 'center', alignItems: 'center' },
   rowIconWrap:     { position: 'relative' },
   iconDot:         { position: 'absolute', top: -2, right: -2, width: 14, height: 14, borderRadius: 7, backgroundColor: '#e74c3c', borderWidth: 2.5, borderColor: '#fff' },
   rowText:         { flex: 1 },
   rowTitle:        { fontSize: 14, fontWeight: '800', color: '#1a1a2e' },
   rowSub:          { fontSize: 11, color: '#999', marginTop: 2 },
-  rowBadge:        { borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4 },
+  rowBadge:        { paddingHorizontal: 0, paddingVertical: 0 },
   rowBadgeText:    { fontSize: 11, fontWeight: '800', color: '#555', letterSpacing: 0.4 },
 
   downloadProgressWrap: { height: 6, borderRadius: 4, marginTop: 6, overflow: 'hidden' },
@@ -470,7 +459,7 @@ const styles = StyleSheet.create({
 
   perkGrid:    { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', marginBottom: 18 },
   perkCard:    { width: '30%', backgroundColor: '#fff', borderRadius: 16, paddingVertical: 16, paddingHorizontal: 8, alignItems: 'center', elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 5 },
-  perkIconWrap:{ width: 48, height: 48, borderRadius: 14, justifyContent: 'center', alignItems: 'center', marginBottom: 9 },
+  perkIconWrap:{ width: 44, height: 44, justifyContent: 'center', alignItems: 'center', marginBottom: 4 },
   perkLabel:   { fontSize: 11, fontWeight: '700', color: '#1a1a2e', textAlign: 'center', lineHeight: 15 },
 
   registerBtn:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#27ae60', borderRadius: 14, paddingVertical: 15, gap: 9, marginBottom: 10, elevation: 4 },
@@ -484,19 +473,88 @@ const styles = StyleSheet.create({
   tipTitle:  { fontSize: 14, fontWeight: '700', color: '#856404' },
   tipText:   { fontSize: 13, color: '#856404', lineHeight: 19 },
 
-  promptOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center', padding: 24 },
-  promptCard:    { backgroundColor: '#fff', borderRadius: 24, padding: 24, width: '100%', alignItems: 'center', elevation: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.18, shadowRadius: 16 },
-  promptIconWrap:  { width: 68, height: 68, borderRadius: 20, backgroundColor: '#fdecea', justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
-  promptIcon:      { fontSize: 34, color: '#e74c3c' },
-  promptTitle:     { fontSize: 20, fontWeight: '900', color: '#1a1a2e', textAlign: 'center', marginBottom: 10 },
-  promptDesc:      { fontSize: 13, color: '#666', textAlign: 'center', lineHeight: 20, marginBottom: 16 },
-  promptChips:     { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 7, marginBottom: 14 },
-  promptChip:      { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 20, borderWidth: 1 },
-  promptChipText:  { fontSize: 11, fontWeight: '700' },
-  promptInfoRow:   { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 20 },
-  promptInfoText:  { fontSize: 12, color: '#27ae60', fontWeight: '600' },
-  promptDownloadBtn:     { flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: '#e74c3c', borderRadius: 14, paddingVertical: 14, paddingHorizontal: 28, marginBottom: 10, width: '100%', justifyContent: 'center', elevation: 4 },
-  promptDownloadBtnText: { fontSize: 15, fontWeight: '800', color: '#fff' },
-  promptSkipBtn:         { paddingVertical: 10 },
-  promptSkipText:        { fontSize: 13, color: '#aaa', fontWeight: '600' },
+  bottomPromptContainer: {
+    position: 'absolute',
+    bottom: 12,
+    left: 14,
+    right: 14,
+    zIndex: 9999,
+    elevation: 10,
+  },
+  bottomPromptCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 6,
+  },
+  bottomPromptHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginBottom: 12,
+  },
+  bottomPromptIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: '#f1f5f9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  bottomPromptTextWrap: {
+    flex: 1,
+  },
+  bottomPromptTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 3,
+  },
+  bottomPromptDesc: {
+    fontSize: 12,
+    color: '#64748b',
+    lineHeight: 17,
+  },
+  bottomPromptActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 10,
+  },
+  bottomPromptSkipBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#ffffff',
+  },
+  bottomPromptSkipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  bottomPromptDownloadBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 18,
+    borderRadius: 8,
+    backgroundColor: '#0f172a',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 80,
+  },
+  bottomPromptDownloadBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  hdrBadgeDot:   { position: 'absolute', top: 8, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' },
 });

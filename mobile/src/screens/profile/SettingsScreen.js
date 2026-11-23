@@ -40,8 +40,8 @@ export default function SettingsScreen() {
             <React.Fragment key={row.title}>
               {i > 0 && <View style={s.menuDivider} />}
               <TouchableOpacity style={s.menuRow} onPress={row.onPress} activeOpacity={0.75}>
-                <View style={[s.menuIconBox, { backgroundColor: row.bg }]}>
-                  <Ionicons name={row.icon} size={18} color={row.color} />
+                <View style={s.menuIconBox}>
+                  <Ionicons name={row.icon} size={20} color={row.color} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.menuTitle}>{row.title}</Text>
@@ -57,6 +57,7 @@ export default function SettingsScreen() {
         <View style={s.menuCard}>
           {[
             { icon: 'chatbox-ellipses', bg: '#eaf2fd', color: '#2980b9', title: 'Send Feedback', sub: 'Report a concern or suggestion', onPress: () => setF(true) },
+            { icon: 'list', bg: '#e8f8f5', color: '#16a085', title: 'View Submitted Feedback Status', sub: 'Check your feedback history', onPress: () => navigation.navigate('FeedbackHistory'), guest: false },
             { icon: 'mail', bg: '#fef9e7', color: '#f39c12', title: 'Contact Support', sub: 'medifirst.help@gmail.com', onPress: () => Linking.openURL('mailto:medifirst.help@gmail.com') },
             { icon: 'shield-checkmark', bg: '#f5eef8', color: '#8e44ad', title: 'Privacy Policy', sub: 'How we handle your data', onPress: () => setP(true) },
             { icon: 'information-circle', bg: '#e8f8f5', color: '#16a085', title: 'About MediFirst', sub: 'Features, version and mission', onPress: () => setA(true) },
@@ -64,8 +65,8 @@ export default function SettingsScreen() {
             <React.Fragment key={row.title}>
               {i > 0 && <View style={s.menuDivider} />}
               <TouchableOpacity style={s.menuRow} onPress={row.onPress} activeOpacity={0.75}>
-                <View style={[s.menuIconBox, { backgroundColor: row.bg }]}>
-                  <Ionicons name={row.icon} size={18} color={row.color} />
+                <View style={s.menuIconBox}>
+                  <Ionicons name={row.icon} size={20} color={row.color} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.menuTitle}>{row.title}</Text>
@@ -80,8 +81,8 @@ export default function SettingsScreen() {
         <Text style={s.groupLabel}>SESSION</Text>
         <View style={s.menuCard}>
           <TouchableOpacity style={s.menuRow} onPress={handleLogout} activeOpacity={0.75}>
-            <View style={[s.menuIconBox, { backgroundColor: '#fdecea' }]}>
-              <Ionicons name="log-out-outline" size={18} color="#e74c3c" />
+            <View style={s.menuIconBox}>
+              <Ionicons name="log-out-outline" size={20} color="#e74c3c" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[s.menuTitle, { color: '#e74c3c' }]}>Sign Out</Text>
@@ -103,7 +104,7 @@ export default function SettingsScreen() {
 }
 
 const s = StyleSheet.create({
-  root:         { flex: 1, backgroundColor: '#f5f6f8' },
+  root:         { flex: 1, backgroundColor: '#f5f6f8'},
   scroll:       { flex: 1 },
   scrollPad:    { padding: 14, paddingTop: 16 },
   groupLabel:   { fontSize: 10, fontWeight: '800', color: '#bbb', letterSpacing: 1.5, marginBottom: 10, marginTop: 8, paddingHorizontal: 2 },
@@ -112,7 +113,7 @@ const s = StyleSheet.create({
   menuCard:     { backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden', marginBottom: 16, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 6 },
   menuRow:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 15, gap: 14 },
   menuDivider:  { height: 1, backgroundColor: '#f5f5f5', marginHorizontal: 16 },
-  menuIconBox:  { width: 44, height: 44, borderRadius: 13, justifyContent: 'center', alignItems: 'center' },
+  menuIconBox:  { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   menuTitle:    { fontSize: 14, fontWeight: '700', color: '#1a1a2e', marginBottom: 2},
   menuSub:      { fontSize: 11, color: '#999' },
   versionNote:  { fontSize: 11, color: '#ccc', textAlign: 'center', marginTop: 8 },

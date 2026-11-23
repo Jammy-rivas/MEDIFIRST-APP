@@ -1,33 +1,64 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity,
   StyleSheet, ActivityIndicator, TextInput,
-  StatusBar, Platform, SafeAreaView, Modal, Linking, ScrollView
+  StatusBar, Platform, SafeAreaView, Modal, Linking, ScrollView, RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSelector } from 'react-redux';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
 import { getAllGuides } from '../../api/firstAidApi';
 
-const GUIDES_DOWNLOAD_KEY = 'medifirst_guides_downloaded';
+// Guides from the server are saved here so they work with no internet.
+const SERVER_CACHE_KEY = 'medifirst_server_guides_cache';
 
-const SEVERITY_COLORS = {
-  critical: '#e74c3c', high: '#e67e22', medium: '#f39c12', low: '#27ae60',
+const RED = '#e74c3c';
+const BORDER = '#e2e8f0';
+const TEXT = '#2e261a';
+const MUTED = '#7a7a7a';
+
+// Category IDs the app uses. Older names map to these.
+const normalizeCategory = (c = '') => {
+  const v = String(c).toLowerCase().trim();
+  if (v === 'seizure') return 'seizures';
+  if (v === 'heat_stroke') return 'heatstroke';
+  return v;
 };
 
-const CATEGORY_META = {
-  cpr:         { icon: 'heart',       color: '#e74c3c', label: 'CPR'          },
-  choking:     { icon: 'warning',     color: '#e67e22', label: 'Choking'      },
-  burns:       { icon: 'flame',       color: '#f39c12', label: 'Burns'        },
-  bleeding:    { icon: 'bandage',     color: '#c0392b', label: 'Bleeding'     },
-  fractures:   { icon: 'body',        color: '#8e44ad', label: 'Fractures'    },
-  seizure:     { icon: 'pulse',        color:'#2980b9',label: 'Seizure'      },
-  stroke:      { icon: 'medkit',      color: '#d35400', label: 'Stroke'       },
-  heatstroke:  { icon: 'thermometer', color: '#f39c12', label: 'Heat Stroke'  },
-  poisoning:   { icon: 'skull',       color: '#27ae60', label: 'Poisoning'    },
+const CATEGORY_LABELS = {
+  cpr: 'CPR',
+  choking: 'Choking',
+  burns: 'Burns',
+  bleeding: 'Bleeding',
+  fractures: 'Fractures',
+  seizures: 'Seizure',
+  stroke: 'Stroke',
+  heatstroke: 'Heat Stroke',
+  poisoning: 'Poisoning',
+  'allergic-reaction': 'Allergy',
+  general: 'General',
 };
+
+const CATEGORY_ICONS = {
+  cpr: 'heart',
+  choking: 'warning',
+  burns: 'flame',
+  bleeding: 'bandage',
+  fractures: 'body',
+  seizures: 'pulse',
+  stroke: 'medkit',
+  heatstroke: 'thermometer',
+  poisoning: 'skull',
+  'allergic-reaction': 'alert-circle',
+  general: 'medkit',
+};
+
+const DEFAULT_ICON = 'medical';
+
+const labelFor = (id) =>
+  CATEGORY_LABELS[id] ||
+  String(id || '').replace(/[-_]/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
 
 const SOURCES = [
   {
@@ -310,107 +341,105 @@ const LOCAL_GUIDES = [
     ],
     warnings: ['Never induce vomiting unless told to by Poison Control', 'Do not give anything to eat or drink', 'Do not leave the person alone'],
     assumptions: ['Person is unconscious or unresponsive', 'Person is having seizures', 'Severe difficulty breathing', 'Unknown substance was ingested'],
-    },
-    ];
+  },
+];
 
-    export { LOCAL_GUIDES };
+export { LOCAL_GUIDES };
+
+// Reads the saved server guides. Returns an empty list if nothing is saved.
+const readCache = async () => {
+  try {
+    const raw = await AsyncStorage.getItem(SERVER_CACHE_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
 
 export default function GuidesListScreen({ navigation, route }) {
-  const isGuest = useSelector((state) => state.auth?.isGuest);
   const routeCategory = route.params?.category ?? null;
 
-  const [allGuides, setAllGuides]         = useState([]);
-  const [displayGuides, setDisplayGuides] = useState([]);
-  const [loading, setLoading]             = useState(true);
-  const [noInternet, setNoInternet]       = useState(false);
-  const [searchQuery, setSearchQuery]     = useState('');
+  const [serverGuides, setServerGuides] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
-  const [infoVisible, setInfoVisible]     = useState(false);
+  const [infoVisible, setInfoVisible] = useState(false);
 
-  useEffect(() => {
-    setSearchQuery('');
-    setSearchFocused(false); // reset search icon state when category changes
-    setAllGuides([]);       // clear stale guides instantly — prevents old category flash
-    setDisplayGuides([]);
-    setLoading(true);
-    fetchGuides();
-  }, [routeCategory]);
+  // Shows the saved guides right away, then fetches the latest from the server when online.
+  const loadGuides = useCallback(async () => {
+    const cached = await readCache();
+    setServerGuides(cached);
 
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setDisplayGuides(allGuides);
-    } else {
-      const q = searchQuery.toLowerCase().trim();
-      setDisplayGuides(
-        allGuides.filter(g =>
-          g.title?.toLowerCase().includes(q) ||
-          g.description?.toLowerCase().includes(q) ||
-          g.category?.toLowerCase().includes(q) ||
-          g.severity?.toLowerCase().includes(q)
-        )
-      );
-    }
-  }, [allGuides, searchQuery]);
-
-  const fetchGuides = async () => {
-    setLoading(true);
-    setNoInternet(false);
-
-    // 1. If user has downloaded guides, always use the bundled local guides
-    //    (their step images are require()'d assets → work fully offline).
+    let online = false;
     try {
-      const downloaded = await AsyncStorage.getItem(GUIDES_DOWNLOAD_KEY);
-      if (downloaded === 'true') {
-        loadLocalGuides();
-        setLoading(false);
-        return;
+      const net = await NetInfo.fetch();
+      online = !!net.isConnected && net.isInternetReachable !== false;
+    } catch {
+      online = false;
+    }
+    setOffline(!online);
+
+    if (online) {
+      try {
+        const data = await getAllGuides({});
+        const list = (data?.guides || []).filter((g) => g && g.title);
+        setServerGuides(list);
+        setOffline(false);
+        await AsyncStorage.setItem(SERVER_CACHE_KEY, JSON.stringify(list));
+      } catch {
+        // Server unreachable: keep the saved guides already shown.
+        setOffline(true);
       }
-    } catch (_) {}
-
-    // 2. Check connectivity. If offline, use local guides immediately.
-    const netState = await NetInfo.fetch();
-    const isConnected = netState.isConnected && netState.isInternetReachable !== false;
-
-    if (!isConnected) {
-      setNoInternet(true);
-      loadLocalGuides();
-      setLoading(false);
-      return;
     }
 
-    // 3. Online but not downloaded → try the API; fall back to local on any failure.
-    try {
-      const data = await getAllGuides(routeCategory ? { category: routeCategory } : {});
-      if (data?.guides?.length > 0) {
-        const list = routeCategory
-          ? data.guides.filter(g => g.category?.toLowerCase() === routeCategory.toLowerCase())
-          : data.guides;
-        setAllGuides(list);
-      } else {
-        loadLocalGuides();
-      }
-    } catch (err) {
-      const netCheck = await NetInfo.fetch();
-      const stillOnline = netCheck.isConnected && netCheck.isInternetReachable !== false;
-      setNoInternet(!stillOnline);
-      loadLocalGuides();
-    } finally {
-      setLoading(false);
-    }
-  };
+    setLoading(false);
+    setRefreshing(false);
+  }, []);
 
-  const loadLocalGuides = () => {
-    const list = routeCategory
-      ? LOCAL_GUIDES.filter(g => g.category?.toLowerCase() === routeCategory.toLowerCase())
-      : LOCAL_GUIDES;
-    setAllGuides(list);
-  };
+  // Refreshes every time the screen opens, so newly published guides appear.
+  useFocusEffect(
+    useCallback(() => {
+      loadGuides();
+    }, [loadGuides])
+  );
 
-  const showOfflineBanner = noInternet;
-  const catMeta = routeCategory ? CATEGORY_META[routeCategory] : null;
+  // Server guides plus built-in guides. A built-in guide is hidden when the server
+  // already has a guide in the same category, so the admin version replaces it.
+  const allGuides = useMemo(() => {
+    const serverCategories = new Set(serverGuides.map((g) => normalizeCategory(g.category)));
+    const builtIn = LOCAL_GUIDES.filter((g) => !serverCategories.has(normalizeCategory(g.category)));
+    return [...serverGuides, ...builtIn];
+  }, [serverGuides]);
+
+  const displayGuides = useMemo(() => {
+    const cat = routeCategory ? normalizeCategory(routeCategory) : null;
+    const q = searchQuery.trim().toLowerCase();
+
+    return allGuides
+      .filter((g) => !cat || normalizeCategory(g.category) === cat)
+      .filter((g) => {
+        if (!q) return true;
+        return (
+          (g.title || '').toLowerCase().includes(q) ||
+          (g.description || '').toLowerCase().includes(q) ||
+          normalizeCategory(g.category).includes(q) ||
+          (g.severity || '').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+  }, [allGuides, routeCategory, searchQuery]);
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    loadGuides();
+  };
 
   const renderGuide = ({ item }) => {
-    const meta = CATEGORY_META[item.category] || { icon: 'medical', color: '#999' };
+    const iconName = CATEGORY_ICONS[normalizeCategory(item.category)] || DEFAULT_ICON;
+    const stepCount = item.steps?.length || item.cprModes?.adult?.steps?.length || 0;
     return (
       <TouchableOpacity
         style={styles.card}
@@ -419,28 +448,24 @@ export default function GuidesListScreen({ navigation, route }) {
           title: item.title,
           localGuide: item,
         })}
-        activeOpacity={0.8}
+        activeOpacity={0.75}
       >
-        <View style={[styles.severityBar, { backgroundColor: SEVERITY_COLORS[item.severity] || '#999' }]} />
-        <View style={styles.cardContent}>
-          <View style={styles.cardHeader}>
-            <View style={[styles.cardIconDot, { backgroundColor: meta.color + '18' }]}>
-              <Ionicons name={meta.icon} size={14} color={meta.color} />
-            </View>
-            <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
-            <View style={[styles.badge, { backgroundColor: SEVERITY_COLORS[item.severity] || '#999' }]}>
-              <Text style={styles.badgeText}>{item.severity?.toUpperCase() || 'INFO'}</Text>
-            </View>
+        <View style={styles.cardRow}>
+          <View style={styles.guideIconWrap}>
+            <Ionicons name={iconName} size={22} color={RED} />
           </View>
-          <Text style={styles.cardDesc} numberOfLines={2}>{item.description}</Text>
-          <View style={styles.cardFooter}>
-            <View style={styles.stepsChip}>
-              <Ionicons name="list" size={11} color="#666" />
-              <Text style={styles.stepsText}>
-                {item.hasCprModes ? '3 Age Groups' : `${item.steps?.length || 0} Steps`}
-              </Text>
+          <View style={styles.cardBody}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
+              <Text style={styles.severityText}>{(item.severity || 'info').toUpperCase()}</Text>
             </View>
-            <Text style={styles.viewGuideText}>View Guide →</Text>
+            <Text style={styles.cardDesc} numberOfLines={2}>{item.description}</Text>
+            <View style={styles.cardFooter}>
+              <Text style={styles.stepsText}>
+                {item.hasCprModes ? '3 age groups' : `${stepCount} steps`}
+              </Text>
+              <Text style={styles.viewGuideText}>View guide →</Text>
+            </View>
           </View>
         </View>
       </TouchableOpacity>
@@ -451,42 +476,25 @@ export default function GuidesListScreen({ navigation, route }) {
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="transparent" translucent={true} />
 
-      {/* ══ HEADER: FIRST AID GUIDE ══ */}
       <SafeAreaView style={styles.appHeader}>
         <View style={styles.hdrInner}>
-          <View style={styles.hdrBrand}>
-            <View style={styles.hdrIconWrap}>
-              <Ionicons name="book" size={20} color="#fff" />
-            </View>
-            <View>
-              <Text style={styles.hdrTitle}>First Aid Guides</Text>
-              <Text style={styles.hdrSub}>Step-by-step first aid instructions</Text>
-            </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.hdrTitle}>First Aid Guides</Text>
+            <Text style={styles.hdrSub}>Step-by-step first aid instructions</Text>
           </View>
-
-        </View>
-        
-        {/* Sub-Header Strip */}
-        <View style={styles.hdrStrip}>
-          <Ionicons name="book-outline" size={13} color="rgba(255,255,255,0.95)" />
-          <Text style={styles.hdrStripText}>
-            Step-by-step instructions for medical emergencies & first aid care
-          </Text>
         </View>
       </SafeAreaView>
 
-      {/* Offline Alert Banner */}
-      {showOfflineBanner && (
+      {offline && (
         <View style={styles.offlineBanner}>
           <Ionicons name="cloud-offline" size={14} color="#d35400" />
-          <Text style={styles.offlineText}>Offline Mode — Showing saved local guides</Text>
+          <Text style={styles.offlineText}>Offline — showing saved guides</Text>
         </View>
       )}
 
-      {/* Search & Active Category Bar */}
       <View style={styles.searchSection}>
         <View style={[styles.searchBar, searchFocused && styles.searchBarFocused]}>
-          <Ionicons name="search" size={16} color={searchFocused ? '#e74c3c' : '#999'} />
+          <Ionicons name="search" size={16} color="#999" />
           <TextInput
             style={styles.searchInput}
             placeholder="Search guides (e.g., CPR, burns)..."
@@ -503,36 +511,35 @@ export default function GuidesListScreen({ navigation, route }) {
           )}
         </View>
 
-        {/* Filter Chip Header */}
         <View style={styles.filterRow}>
           <Text style={styles.filterLabel}>
-            {routeCategory ? `Category: ${catMeta?.label || routeCategory}` : 'All Categories'}
+            {routeCategory ? `Category: ${labelFor(normalizeCategory(routeCategory))}` : 'All Categories'}
           </Text>
           {routeCategory && (
             <TouchableOpacity
               style={styles.clearFilterBtn}
               onPress={() => navigation.setParams({ category: null })}
             >
-              <Ionicons name="close-circle" size={13} color="#e74c3c" />
+              <Ionicons name="close-circle" size={13} color={RED} />
               <Text style={styles.clearFilterText}>Show All</Text>
             </TouchableOpacity>
           )}
         </View>
       </View>
 
-      {/* Main Guides List */}
-      {loading ? (
+      {loading && displayGuides.length === 0 ? (
         <View style={styles.loadingBox}>
-          <ActivityIndicator size="large" color="#e74c3c" />
+          <ActivityIndicator size="large" color={RED} />
           <Text style={styles.loadingText}>Loading First Aid Guides...</Text>
         </View>
       ) : (
         <FlatList
           data={displayGuides}
-          keyExtractor={(item) => item._id}
+          keyExtractor={(item) => String(item._id)}
           renderItem={renderGuide}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={RED} />}
           ListEmptyComponent={
             <View style={styles.emptyBox}>
               <Ionicons name="search-outline" size={42} color="#ccc" />
@@ -543,181 +550,70 @@ export default function GuidesListScreen({ navigation, route }) {
         />
       )}
 
-      {/* Info / Sources Modal */}
       <InfoModal visible={infoVisible} onClose={() => setInfoVisible(false)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f6f8' },
+  container: { flex: 1, backgroundColor: '#f4f6f8' },
 
-  // Clean Header Styles
-  appHeader:     { backgroundColor: '#e74c3c', elevation: 6, shadowColor: '#c0392b', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 8, paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 0) : 0 },
-  hdrInner:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 30, paddingBottom: 9 },
-  hdrCloseBtn:   { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
-  hdrBrand:      { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  hdrIconWrap:   { width: 48, height: 48, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.22)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.4)', justifyContent: 'center', alignItems: 'center' },
-  hdrTitle:      { fontSize: 17, fontWeight: '900', color: '#fff', letterSpacing: 0.5 },
-  hdrSub:        { fontSize: 12, color: 'rgba(255,255,255,0.8)', marginTop: 1 },
-  hdrStrip:      { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.12)', paddingHorizontal: 16, paddingVertical: 7 },
-  hdrStripText:  { fontSize: 13, color: '#fff', fontWeight: '500', flex: 1 },
+  appHeader: { backgroundColor: RED, elevation: 6, shadowColor: '#c0392b', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 8, paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 0) : 0 },
+  hdrInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 25, paddingBottom: 9 },
+  hdrTitle: { fontSize: 17, fontWeight: '900', color: '#fff', letterSpacing: 0.5 },
+  hdrSub: { fontSize: 12, color: 'rgba(255,255,255,0.8)', marginTop: 1 },
 
-  // Offline Banner
   offlineBanner: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#fef5ec', paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#fbe3d0' },
-  offlineText:   { fontSize: 11, color: '#d35400', fontWeight: '600' },
-  askAiBar:      { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#e74c3c', paddingVertical: 11 },
-  askAiText:     { color: '#fff', fontSize: 13.5, fontWeight: '700' },
+  offlineText: { fontSize: 11, color: '#d35400', fontWeight: '600' },
 
-  // Search Controls
-  searchSection:    { backgroundColor: '#fff', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#eee' },
-  searchBar:        { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#f5f6f8', borderRadius: 10, paddingHorizontal: 12, height: 40, borderWidth: 1, borderColor: '#e8e8e8' },
-  searchBarFocused: { borderColor: '#e74c3c', backgroundColor: '#fff' },
-  searchInput:      { flex: 1, fontSize: 13, color: '#333' },
-  filterRow:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 },
-  filterLabel:      { fontSize: 12, fontWeight: '700', color: '#555' },
-  clearFilterBtn:   { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  clearFilterText:  { fontSize: 11, color: '#e74c3c', fontWeight: '600' },
+  searchSection: { backgroundColor: '#fff', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: BORDER },
+  searchBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#f5f6f8', borderRadius: 10, paddingHorizontal: 12, height: 40, borderWidth: 1, borderColor: BORDER },
+  searchBarFocused: { borderColor: BORDER, backgroundColor: '#f5f6f8' },
+  searchInput: { flex: 1, fontSize: 13, color: TEXT },
+  filterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 },
+  filterLabel: { fontSize: 12.5, fontWeight: '700', color: TEXT },
+  clearFilterBtn: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  clearFilterText: { fontSize: 11, color: RED, fontWeight: '600' },
 
-  // List & Cards
   listContent: { padding: 16, paddingBottom: 30 },
   card: {
-    flexDirection: 'row', backgroundColor: '#fff', borderRadius: 12,
-    marginBottom: 12, overflow: 'hidden', elevation: 2,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05, shadowRadius: 5,
+    backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: BORDER,
+    padding: 16, marginBottom: 12,
+    shadowColor: '#0f172a', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2,
   },
-  severityBar: { width: 5 },
-  cardContent: { flex: 1, padding: 12 },
-  cardHeader:  { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  cardIconDot: { width: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
-  cardTitle:   { flex: 1, fontSize: 14, fontWeight: '800', color: '#1a1a2e' },
-  badge:       { borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
-  badgeText:   { fontSize: 9, fontWeight: '800', color: '#fff' },
-  cardDesc:    { fontSize: 11, color: '#666', lineHeight: 16, marginBottom: 10 },
-  cardFooter:  { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  stepsChip:   { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#f0f0f0', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  stepsText:   { fontSize: 10, color: '#666', fontWeight: '600' },
-  viewGuideText: { fontSize: 11, color: '#e74c3c', fontWeight: '700' },
+  cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  guideIconWrap: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  cardBody: { flex: 1 },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 },
+  cardTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: TEXT },
+  severityText: { fontSize: 10, fontWeight: '700', color: MUTED, letterSpacing: 0.6 },
+  cardDesc: { fontSize: 12, color: MUTED, lineHeight: 17, marginBottom: 12 },
+  cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  stepsText: { fontSize: 11, color: MUTED, fontWeight: '600' },
+  viewGuideText: { fontSize: 12, color: TEXT, fontWeight: '700' },
 
-  // Empty & Loading States
-  loadingBox:  { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-  loadingText: { marginTop: 10, fontSize: 13, color: '#666' },
-  emptyBox:    { alignItems: 'center', justifyContent: 'center', paddingVertical: 40 },
-  emptyTitle:  { fontSize: 16, fontWeight: '700', color: '#444', marginTop: 10 },
-  emptySub:    { fontSize: 12, color: '#888', textAlign: 'center', marginTop: 4 },
+  loadingBox: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
+  loadingText: { marginTop: 10, fontSize: 13, color: MUTED },
+  emptyBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40 },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: TEXT, marginTop: 10 },
+  emptySub: { fontSize: 12, color: MUTED, textAlign: 'center', marginTop: 4 },
 });
 
 const infoStyles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f5f6f8',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#e74c3c',
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 14,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#fff',
-  },
-  headerSub: {
-    fontSize: 12.5,
-    color: 'rgba(255,255,255,0.75)',
-    marginTop: 1,
-  },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  disclaimer: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: '#fef9e7',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#fef0c0',
-  },
-  disclaimerText: {
-    flex: 1,
-    fontSize: 12.5,
-    color: '#856404',
-    lineHeight: 16,
-  },
-  section: {
-    marginBottom: 18,
-  },
-  sectionHeader: {
-    marginBottom: 8,
-  },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#555',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  sourceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 6,
-    borderWidth: 1,
-    borderColor: '#eef0f2',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  sourceRowLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-    paddingRight: 8,
-  },
-  sourceTitle: {
-    fontSize: 13,
-    color: '#333',
-    fontWeight: '500',
-    flex: 1,
-  },
-  appInfo: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginTop: 10,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#eee',
-  },
-  appInfoTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1a1a2e',
-    marginBottom: 4,
-  },
-  appInfoText: {
-    fontSize: 11,
-    color: '#888',
-    marginTop: 2,
-    textAlign: 'center',
-  },
+  container: { flex: 1, backgroundColor: '#f5f6f8' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#e74c3c', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 14 },
+  headerTitle: { fontSize: 18, fontWeight: '800', color: '#fff' },
+  headerSub: { fontSize: 13, fontWeight: '600', color: '#fff', marginTop: 2 },
+  closeBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },
+  disclaimer: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: '#fef9e7', paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#fef0c0' },
+  disclaimerText: { flex: 1, fontSize: 12.5, color: '#856404', lineHeight: 16 },
+  section: { marginBottom: 18 },
+  sectionHeader: { marginBottom: 8 },
+  sectionTitle: { fontSize: 13, fontWeight: '700', color: '#555', textTransform: 'uppercase', letterSpacing: 0.5 },
+  sourceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 6, borderWidth: 1, borderColor: '#eef0f2' },
+  sourceRowLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, paddingRight: 8 },
+  sourceTitle: { fontSize: 13, color: '#333', fontWeight: '500', flex: 1 },
+  appInfo: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginTop: 10, alignItems: 'center', borderWidth: 1, borderColor: '#eee' },
+  appInfoTitle: { fontSize: 13, fontWeight: '700', color: '#1a1a2e', marginBottom: 4 },
+  appInfoText: { fontSize: 11, color: '#888', marginTop: 2, textAlign: 'center' },
 });

@@ -14,12 +14,22 @@ import {
   Dimensions,
   SafeAreaView,
   Platform,
+  FlatList,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getGuideById } from '../../api/firstAidApi';
 import { LOCAL_GUIDES } from './GuidesListScreen';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+const HEADER_RED = '#e74c3c';
+const INK_DARK = '#111827';
+const INK_BODY = '#374151';
+const INK_MUTED = '#6b7280';
+const SURFACE_BG = '#f8fafc';
+const CARD_BG = '#ffffff';
+const SOFT_FILL = '#f3f4f6';
+const BORDER = '#e2e8f0';
 
 // ── Asset & Config Maps ────────────────────────────────────────────────────────
 const CPR_VIDEO_MAP = {
@@ -40,18 +50,18 @@ const GUIDE_VIDEO_MAP = {
   local_heatstroke: { videoUrl: require('../../../assets/videos/heatstroke.mp4'), title: 'Heat Stroke Response', duration: '3:05', category: 'heatstroke' },
 };
 
-const SEVERITY_COLORS = {
-  critical: '#e74c3c',
-  high: '#e67e22',
-  medium: '#f39c12',
-  low: '#27ae60',
-};
-
-const SEVERITY_BG = {
-  critical: '#fdecea',
-  high: '#fef5ec',
-  medium: '#fef9e7',
-  low: '#e9f7ef',
+const CATEGORY_LABELS = {
+  cpr: 'CPR',
+  choking: 'Choking',
+  burns: 'Burns',
+  bleeding: 'Bleeding',
+  fractures: 'Fractures',
+  seizure: 'Seizure',
+  seizures: 'Seizure',
+  stroke: 'Stroke',
+  heat_stroke: 'Heat Stroke',
+  heatstroke: 'Heat Stroke',
+  poisoning: 'Poisoning',
 };
 
 const PLACEHOLDER_ICONS = {
@@ -64,7 +74,7 @@ const PLACEHOLDER_ICONS = {
   seizure: 'pulse',
   stroke: 'sunny',
   poison: 'skull',
-  other: 'list',
+  other: 'medical',
 };
 
 const CPR_MODE_CONFIG = [
@@ -73,8 +83,6 @@ const CPR_MODE_CONFIG = [
     label: 'Adult',
     ageNote: 'Ages 8 and older',
     icon: 'person',
-    color: '#e74c3c',
-    bg: '#fdecea',
     details: ['Use 2 hands', 'Push 2 inches deep', '30 compressions : 2 breaths'],
   },
   {
@@ -82,8 +90,6 @@ const CPR_MODE_CONFIG = [
     label: 'Child',
     ageNote: 'Ages 1 – 7',
     icon: 'body',
-    color: '#e74c3c',
-    bg: '#fdecea',
     details: ['Use 1 or 2 hands', 'Push 2 inches deep', '30 compressions : 2 breaths'],
   },
   {
@@ -91,8 +97,6 @@ const CPR_MODE_CONFIG = [
     label: 'Baby / Infant',
     ageNote: 'Under 1 year old',
     icon: 'happy',
-    color: '#e74c3c',
-    bg: '#fdecea',
     details: ['Use 2 fingers only', 'Push 1.5 inches deep', '30 compressions : 2 breaths'],
   },
 ];
@@ -109,7 +113,16 @@ function ImageModal({ visible, imageSource, caption, onClose }) {
     >
       <View style={modalStyles.overlay}>
         <StatusBar backgroundColor="#000" barStyle="light-content" />
-        
+
+        <TouchableOpacity
+          style={modalStyles.closeBtn}
+          onPress={onClose}
+          activeOpacity={0.8}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Ionicons name="close" size={22} color="#fff" />
+        </TouchableOpacity>
+
         <TouchableOpacity activeOpacity={1} style={modalStyles.imgContainer} onPress={onClose}>
           {imageSource && (
             <Image source={imageSource} style={modalStyles.fullImg} resizeMode="contain" />
@@ -129,50 +142,157 @@ function ImageModal({ visible, imageSource, caption, onClose }) {
 }
 
 // ── CPR Selector Component ────────────────────────────────────────────────────
-function CprSelector({ guide, onSelect, sevColor }) {
+function CprSelector({ onSelect }) {
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={cprStyles.container} showsVerticalScrollIndicator={false}>
-      <View style={cprStyles.promptRow}>
-        <Ionicons name="help-circle" size={28} color={sevColor} />
-        <View style={{ flex: 1 }}>
-          <Text style={cprStyles.promptTitle}>Who needs CPR?</Text>
-          <Text style={cprStyles.promptSub}>Select the victim's age group to see the correct technique</Text>
-        </View>
+      <View style={cprStyles.promptBlock}>
+        <Text style={cprStyles.promptTitle}>Who needs CPR?</Text>
+        <Text style={cprStyles.promptSub}>Select an age group to choose a step.</Text>
       </View>
 
       {CPR_MODE_CONFIG.map((mode) => (
         <TouchableOpacity
           key={mode.key}
-          style={[cprStyles.modeCard, { borderLeftColor: mode.color }]}
+          style={cprStyles.modeCard}
           onPress={() => onSelect(mode.key)}
           activeOpacity={0.85}
         >
-          <View style={[cprStyles.modeHeader, { backgroundColor: mode.bg }]}>
-            <View style={[cprStyles.modeIconWrap, { backgroundColor: mode.color }]}>
-              <Ionicons name={mode.icon} size={24} color="#fff" />
+          <View style={cprStyles.modeHeader}>
+            <View style={cprStyles.modeIconWrap}>
+              <Ionicons name={mode.icon} size={20} color={HEADER_RED} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[cprStyles.modeLabel, { color: mode.color }]}>{mode.label}</Text>
+              <Text style={cprStyles.modeLabel}>{mode.label}</Text>
               <Text style={cprStyles.modeAge}>{mode.ageNote}</Text>
             </View>
-            <View style={[cprStyles.startBtn, { backgroundColor: mode.color }]}>
-              <Text style={cprStyles.startBtnText}>Start</Text>
-              <Ionicons name="arrow-forward" size={14} color="#fff" />
+            <View style={cprStyles.selectPill}>
+              <Text style={cprStyles.selectPillText}>Open</Text>
+              <Ionicons name="chevron-forward" size={14} color={INK_DARK} />
             </View>
           </View>
 
-          <View style={cprStyles.detailsRow}>
+          <View style={cprStyles.detailsList}>
             {mode.details.map((d, i) => (
-              <View key={i} style={cprStyles.detailItem}>
-                <Ionicons name="checkmark-circle" size={14} color={mode.color} />
-                <Text style={cprStyles.detailText}>{d}</Text>
-              </View>
+              <Text key={i} style={cprStyles.detailText}>• {d}</Text>
             ))}
           </View>
         </TouchableOpacity>
       ))}
-      <View style={{ height: 40 }} />
     </ScrollView>
+  );
+}
+
+// ── Step Pager (swipe + edge chevrons, one step per full-screen page) ────────
+function StepPager({ steps, startIndex, onIndexChange, onImagePress, imgErrors, onImgError, placeholderIcon }) {
+  const listRef = useRef(null);
+  const [current, setCurrent] = useState(startIndex);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      listRef.current?.scrollToIndex({ index: startIndex, animated: false });
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  const goTo = (idx) => {
+    if (idx < 0 || idx >= steps.length) return;
+    listRef.current?.scrollToIndex({ index: idx, animated: true });
+    setCurrent(idx);
+    onIndexChange(idx);
+  };
+
+  const onMomentumEnd = (e) => {
+    const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+    if (idx !== current) {
+      setCurrent(idx);
+      onIndexChange(idx);
+    }
+  };
+
+  const renderPage = ({ item, index }) => {
+    const num = item.stepNumber || index + 1;
+    const hasImg = item.image && !imgErrors[index];
+    const imgSrc = hasImg ? (typeof item.image === 'string' ? { uri: item.image } : item.image) : null;
+    const showLeft = index > 0;
+    const showRight = index < steps.length - 1;
+
+    return (
+      <View style={[pagerStyles.page, { width: SCREEN_WIDTH }]}>
+        <View style={pagerStyles.titleRow}>
+          <View style={pagerStyles.stepBadge}>
+            <Text style={pagerStyles.stepBadgeText}>{num}</Text>
+          </View>
+          <Text style={pagerStyles.title}>{item.title}</Text>
+        </View>
+
+        <View style={pagerStyles.imageArea}>
+          {hasImg ? (
+            <TouchableOpacity
+              activeOpacity={0.92}
+              onPress={() => onImagePress(imgSrc, item.imageCaption || '')}
+              style={StyleSheet.absoluteFill}
+            >
+              <Image
+                source={imgSrc}
+                style={pagerStyles.img}
+                resizeMode="cover"
+                onError={() => onImgError(index)}
+              />
+            </TouchableOpacity>
+          ) : (
+            <View style={pagerStyles.imgPlaceholder}>
+              <Ionicons name={placeholderIcon} size={32} color={INK_MUTED} />
+              <Text style={pagerStyles.placeholderLabel}>Step {num}</Text>
+            </View>
+          )}
+
+          {showLeft && (
+            <TouchableOpacity
+              onPress={() => goTo(index - 1)}
+              style={[pagerStyles.edgeBtn, pagerStyles.edgeLeft]}
+              activeOpacity={0.7}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="chevron-back" size={22} color={HEADER_RED} />
+            </TouchableOpacity>
+          )}
+
+          {showRight && (
+            <TouchableOpacity
+              onPress={() => goTo(index + 1)}
+              style={[pagerStyles.edgeBtn, pagerStyles.edgeRight]}
+              activeOpacity={0.7}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="chevron-forward" size={22} color={HEADER_RED} />
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <ScrollView contentContainerStyle={pagerStyles.pageContent} showsVerticalScrollIndicator={false}>
+          {hasImg && item.imageCaption ? (
+            <Text style={pagerStyles.imgCaption}>{item.imageCaption}</Text>
+          ) : null}
+          <Text style={pagerStyles.desc}>{item.description}</Text>
+        </ScrollView>
+      </View>
+    );
+  };
+
+  return (
+    <FlatList
+      ref={listRef}
+      data={steps}
+      keyExtractor={(item, idx) => String(item.stepNumber || idx)}
+      renderItem={renderPage}
+      horizontal
+      pagingEnabled
+      showsHorizontalScrollIndicator={false}
+      onMomentumScrollEnd={onMomentumEnd}
+      getItemLayout={(_, index) => ({ length: SCREEN_WIDTH, offset: SCREEN_WIDTH * index, index })}
+      initialScrollIndex={startIndex}
+      style={{ flex: 1 }}
+    />
   );
 }
 
@@ -182,7 +302,7 @@ export default function GuideDetailScreen({ navigation, route }) {
 
   const [guide, setGuide] = useState(localGuide || null);
   const [loading, setLoading] = useState(!localGuide);
-  const [activeStep, setActiveStep] = useState(0);
+  const [selectedStepIndex, setSelectedStepIndex] = useState(null);
   const [imgErrors, setImgErrors] = useState({});
   const [modalVisible, setModalVisible] = useState(false);
   const [modalImage, setModalImage] = useState(null);
@@ -190,9 +310,7 @@ export default function GuideDetailScreen({ navigation, route }) {
   const [cprMode, setCprMode] = useState(null);
 
   const scrollRef = useRef(null);
-  const stepLayouts = useRef({});
 
-  // Hide the default navigation header so "Guide Detail" title never appears
   useLayoutEffect(() => {
     navigation.setOptions({
       headerShown: false,
@@ -209,19 +327,20 @@ export default function GuideDetailScreen({ navigation, route }) {
 
   useEffect(() => {
     setCprMode(null);
-    setActiveStep(0);
+    setSelectedStepIndex(null);
   }, [guideKey]);
+
+  useEffect(() => {
+    setSelectedStepIndex(null);
+  }, [cprMode]);
 
   const fetchGuide = async () => {
     try {
       const data = await getGuideById(guideId);
       if (data?.guide) setGuide(data.guide);
     } catch (_) {
-      // Offline or API failed → fall back to the matching bundled local guide
-      // (its step images are require()'d assets, so they work without internet).
       const local = LOCAL_GUIDES.find(
-        g => g._id === guideId ||
-             g.title?.toLowerCase() === route.params?.title?.toLowerCase()
+        (g) => g._id === guideId || g.title?.toLowerCase() === route.params?.title?.toLowerCase()
       );
       if (local) setGuide(local);
     } finally {
@@ -231,12 +350,8 @@ export default function GuideDetailScreen({ navigation, route }) {
 
   const handleImgError = (idx) => setImgErrors((prev) => ({ ...prev, [idx]: true }));
 
-  const scrollToStep = (idx) => {
-    setActiveStep(idx);
-    const yOffset = stepLayouts.current[idx];
-    if (yOffset !== undefined) {
-      scrollRef.current?.scrollTo({ y: yOffset - 10, animated: true });
-    }
+  const openSingleStepScreen = (idx) => {
+    setSelectedStepIndex(idx);
   };
 
   const openImage = (imageSource, caption = '') => {
@@ -246,7 +361,7 @@ export default function GuideDetailScreen({ navigation, route }) {
   };
 
   const call911 = () => {
-    Alert.alert(' Call Emergency Services', 'Do you want to place a call to emergency services right now?', [
+    Alert.alert('Call Emergency Services', 'Do you want to place a call to emergency services right now?', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Call Now', style: 'destructive', onPress: () => Linking.openURL('tel:911') },
     ]);
@@ -257,11 +372,11 @@ export default function GuideDetailScreen({ navigation, route }) {
     navigation.navigate('Videos', { autoPlay: linkedVideo });
   };
 
-  // Single back button logic
   const handleBack = () => {
-    if (isCpr && cprMode) {
+    if (selectedStepIndex !== null) {
+      setSelectedStepIndex(null);
+    } else if (isCpr && cprMode) {
       setCprMode(null);
-      setActiveStep(0);
     } else if (navigation.canGoBack()) {
       navigation.goBack();
     } else {
@@ -271,42 +386,49 @@ export default function GuideDetailScreen({ navigation, route }) {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#e74c3c" />
-        <Text style={styles.loadingText}>Loading details…</Text>
-      </View>
+      <SafeAreaView style={styles.root}>
+        <StatusBar backgroundColor={HEADER_RED} barStyle="light-content" />
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={INK_DARK} />
+          <Text style={styles.loadingText}>Loading guide…</Text>
+        </View>
+      </SafeAreaView>
     );
   }
 
   if (!guide) {
     return (
-      <View style={styles.center}>
-        <Ionicons name="alert-circle-outline" size={64} color="#ccc" />
-        <Text style={styles.errorText}>Topic not found.</Text>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Text style={styles.backBtnText}>Go Back</Text>
-        </TouchableOpacity>
-      </View>
+      <SafeAreaView style={styles.root}>
+        <StatusBar backgroundColor={HEADER_RED} barStyle="light-content" />
+        <View style={styles.center}>
+          <Ionicons name="document-text-outline" size={48} color={INK_MUTED} />
+          <Text style={styles.errorText}>Guide not found.</Text>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+            <Text style={styles.backBtnText}>Go Back</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
     );
   }
 
   const activeModeConfig = isCpr && cprMode ? CPR_MODE_CONFIG.find((m) => m.key === cprMode) : null;
-  const sevColor = activeModeConfig ? activeModeConfig.color : (SEVERITY_COLORS[guide.severity] || '#e74c3c');
-  const sevBg = activeModeConfig ? activeModeConfig.bg : (SEVERITY_BG[guide.severity] || '#fdecea');
-
   const stepsToRender = isCpr && cprMode ? (guide.cprModes?.[cprMode]?.steps || []) : (guide.steps || []);
-  const totalSteps = stepsToRender.length;
   const placeholderIcon = PLACEHOLDER_ICONS[guide.category] || 'medical';
 
-  // Dynamic Header Title (Replaces "Guide Detail")
-  const screenTitle = isCpr && activeModeConfig
-    ? `CPR: ${activeModeConfig.label}`
-    : (guide?.title || route.params?.title || 'First Aid Guide');
+  const isPaging = selectedStepIndex !== null && stepsToRender.length > 0;
+
+  const categoryLabel = CATEGORY_LABELS[guide.category] || guide.title || route.params?.title || 'First Aid Guide';
+
+  const screenTitle = isPaging
+    ? categoryLabel
+    : isCpr && activeModeConfig
+      ? `CPR · ${activeModeConfig.label}`
+      : (guide?.title || route.params?.title || 'First Aid Guide');
 
   return (
     <SafeAreaView style={styles.root}>
-      <StatusBar backgroundColor={sevColor} barStyle="light-content" />
-      {Platform.OS === 'android' && <View style={{ height: StatusBar.currentHeight || 0 }} />}
+      <StatusBar backgroundColor={HEADER_RED} barStyle="light-content" />
+      {Platform.OS === 'android' && <View style={{ height: StatusBar.currentHeight || 0, backgroundColor: HEADER_RED }} />}
 
       <ImageModal
         visible={modalVisible}
@@ -315,176 +437,97 @@ export default function GuideDetailScreen({ navigation, route }) {
         onClose={() => setModalVisible(false)}
       />
 
-      {/* Single Clean Custom Sticky Header */}
-      <View style={[styles.stickyHeader, { backgroundColor: sevColor }]}>
-        <TouchableOpacity onPress={handleBack} style={styles.backArrow} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <Ionicons name="arrow-back" size={22} color="#fff" />
+      {/* ── TOP HEADER ── */}
+      <View style={styles.stickyHeader}>
+        <TouchableOpacity
+          onPress={handleBack}
+          style={styles.backArrow}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="chevron-back" size={24} color="#fff" />
         </TouchableOpacity>
-        
+
         <Text style={styles.stickyTitle} numberOfLines={1}>{screenTitle}</Text>
 
-        <TouchableOpacity onPress={call911} style={styles.sos}>
-          <Ionicons name="call" size={15} color="#fff" />
-          <Text style={styles.sosText}>911</Text>
+        <TouchableOpacity onPress={call911} style={styles.headerCallBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.8}>
+          <Ionicons name="call" size={20} color="#fff" />
         </TouchableOpacity>
       </View>
 
-      {/* Content Flow */}
+      {/* ── CPR MODE SELECTOR ── */}
       {isCpr && !cprMode ? (
-        <CprSelector
-          guide={guide}
-          onSelect={setCprMode}
-          sevColor={sevColor}
+        <CprSelector onSelect={setCprMode} />
+      ) : isPaging ? (
+        <StepPager
+          key={`${guideKey}-${cprMode || 'default'}`}
+          steps={stepsToRender}
+          startIndex={selectedStepIndex}
+          onIndexChange={setSelectedStepIndex}
+          onImagePress={openImage}
+          imgErrors={imgErrors}
+          onImgError={handleImgError}
+          placeholderIcon={placeholderIcon}
         />
       ) : (
+        /* ── STEP LIST ── */
         <ScrollView
           ref={scrollRef}
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* Quick Navigation Step Pills */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillsRow}>
-            {stepsToRender.map((_, idx) => (
-              <TouchableOpacity
-                key={idx}
-                style={[styles.pill, activeStep === idx && { backgroundColor: sevColor, borderColor: sevColor }]}
-                onPress={() => scrollToStep(idx)}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.pillNum, activeStep === idx && { color: '#fff' }]}>{idx + 1}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          <Text style={styles.stepsSectionLabel}>STEP-BY-STEP INSTRUCTIONS</Text>
-
-          {/* Render Steps List */}
-          {stepsToRender.map((step, idx) => {
-            const hasImg = step.image && !imgErrors[idx];
-            const isActive = activeStep === idx;
-            const isLast = idx === totalSteps - 1;
-            const imgSrc = hasImg
-              ? (typeof step.image === 'string' ? { uri: step.image } : step.image)
-              : null;
-
-            return (
-              <React.Fragment key={idx}>
-                <TouchableOpacity
-                  style={[styles.stepCard, isActive && { borderColor: sevColor, borderWidth: 2 }]}
-                  onPress={() => setActiveStep(idx)}
-                  onLayout={(event) => {
-                    stepLayouts.current[idx] = event.nativeEvent.layout.y;
-                  }}
-                  activeOpacity={0.95}
-                >
-                  <View style={[styles.stepHeader, { backgroundColor: sevBg }]}>
-                    <View style={[styles.stepNum, { backgroundColor: sevColor }]}>
-                      <Text style={styles.stepNumText}>{step.stepNumber || idx + 1}</Text>
-                    </View>
-                    <Text style={styles.stepTitle}>{step.title}</Text>
-                  </View>
-
-                  {hasImg ? (
-                    <TouchableOpacity
-                      activeOpacity={0.92}
-                      onPress={() => openImage(imgSrc, step.imageCaption || '')}
-                      style={styles.stepImgWrap}
-                    >
-                      <Image
-                        source={imgSrc}
-                        style={styles.stepImg}
-                        resizeMode="cover"
-                        onError={() => handleImgError(idx)}
-                      />
-                      <View style={styles.expandBadge}>
-                        <Ionicons name="expand-outline" size={13} color="#fff" />
-                        <Text style={styles.expandBadgeText}>Tap to expand</Text>
-                      </View>
-                      {step.imageCaption && (
-                        <View style={styles.imgCaptionBar}>
-                          <Ionicons name="camera-outline" size={12} color="#fff" />
-                          <Text style={styles.imgCaption}>{step.imageCaption}</Text>
-                        </View>
-                      )}
-                    </TouchableOpacity>
-                  ) : (
-                    <View style={[styles.stepImgPlaceholder, { backgroundColor: sevBg }]}>
-                      <Ionicons name={placeholderIcon} size={48} color={sevColor} />
-                      <Text style={[styles.placeholderLabel, { color: sevColor }]}>Step {step.stepNumber || idx + 1}</Text>
-                    </View>
-                  )}
-
-                  <View style={styles.stepBody}>
-                    <Text style={styles.stepDesc}>{step.description}</Text>
-                  </View>
-                </TouchableOpacity>
-
-                {/* Video Link */}
-                {isLast && linkedVideo && (
+          {stepsToRender.length > 0 && (
+            <View style={styles.stepIndexColumn}>
+              {stepsToRender.map((step, idx) => {
+                const numLabel = step.stepNumber || idx + 1;
+                return (
                   <TouchableOpacity
-                    style={[styles.watchVideoBtn, { backgroundColor: sevColor }]}
-                    onPress={handleWatchVideo}
-                    activeOpacity={0.88}
+                    key={idx}
+                    style={styles.stepIndexItem}
+                    onPress={() => openSingleStepScreen(idx)}
+                    activeOpacity={0.75}
                   >
-                    <View style={styles.watchVideoLeft}>
-                      <View style={styles.watchVideoIconWrap}>
-                        <Ionicons name="play" size={24} color={sevColor} style={{ marginLeft: 3 }} />
-                      </View>
-                      <View style={styles.watchVideoInfo}>
-                        <Text style={styles.watchVideoLabel}>WATCH VIDEO GUIDE</Text>
-                        <Text style={styles.watchVideoTitle} numberOfLines={1}>{linkedVideo.title}</Text>
-                        <View style={styles.watchVideoDurRow}>
-                          <Ionicons name="time-outline" size={12} color="rgba(255,255,255,0.85)" />
-                          <Text style={styles.watchVideoDur}>{linkedVideo.duration} min</Text>
-                        </View>
-                      </View>
+                    <View style={styles.stepIndexNumCircle}>
+                      <Text style={styles.stepIndexNum}>{numLabel}</Text>
                     </View>
-                    <Ionicons name="chevron-forward" size={22} color="#fff" />
+                    <Text style={styles.stepIndexLabel} numberOfLines={1}>
+                      {step.title || `Step ${numLabel}`}
+                    </Text>
+                    <Ionicons name="chevron-forward" size={16} color={INK_MUTED} />
                   </TouchableOpacity>
-                )}
-              </React.Fragment>
-            );
-          })}
-
-          {/* Warnings Section */}
-          {guide.warnings?.length > 0 && (
-            <View style={styles.warningsCard}>
-              <View style={styles.warningsHeader}>
-                <Ionicons name="warning" size={20} color="#e67e22" />
-                <Text style={styles.warningsTitle}>Important Warnings</Text>
-              </View>
-              {guide.warnings.map((w, i) => (
-                <View key={i} style={styles.warningRow}>
-                  <View style={styles.warningDot} />
-                  <Text style={styles.warningText}>{w}</Text>
-                </View>
-              ))}
+                );
+              })}
             </View>
           )}
 
-          {/* Emergency Section */}
-          {guide.whenToCallEmergency?.length > 0 && (
-            <View style={styles.emergencyCard}>
-              <View style={styles.emergencyCardHeader}>
-                <Ionicons name="medical" size={20} color="#e74c3c" />
-                <Text style={styles.emergencyCardTitle}>When to Call Emergency Services</Text>
+          {linkedVideo && (
+            <TouchableOpacity
+              style={styles.watchVideoBtn}
+              onPress={handleWatchVideo}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="play-circle" size={22} color={INK_DARK} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.watchVideoTitle} numberOfLines={1}>
+                  Watch Video: {linkedVideo.title}
+                </Text>
+                <Text style={styles.watchVideoDur}>{linkedVideo.duration}</Text>
               </View>
-              {guide.whenToCallEmergency.map((item, i) => (
-                <View key={i} style={styles.emergencyRow}>
-                  <Ionicons name="alert-circle" size={15} color="#e74c3c" />
-                  <Text style={styles.emergencyRowText}>{item}</Text>
-                </View>
-              ))}
-              <TouchableOpacity style={styles.call911Btn} onPress={call911} activeOpacity={0.85}>
-                <Ionicons name="call" size={18} color="#fff" />
-                <Text style={styles.call911Text}>Call 911 Now</Text>
-              </TouchableOpacity>
-            </View>
+              <Ionicons name="chevron-forward" size={18} color={INK_MUTED} />
+            </TouchableOpacity>
           )}
-
-          <View style={{ height: 40 }} />
         </ScrollView>
+      )}
+
+      {/* ── BOTTOM CALL 911 BUTTON ── */}
+      {!isPaging && (
+        <View style={styles.bottomBar}>
+          <TouchableOpacity style={styles.call911Btn} onPress={call911} activeOpacity={0.85}>
+            <Ionicons name="call" size={18} color="#fff" />
+            <Text style={styles.call911Text}>Call 911</Text>
+          </TouchableOpacity>
+        </View>
       )}
     </SafeAreaView>
   );
@@ -493,137 +536,250 @@ export default function GuideDetailScreen({ navigation, route }) {
 // ── Stylesheet ────────────────────────────────────────────────────────────────
 const modalStyles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center' },
-  closeBtn: { position: 'absolute', top: Platform.OS === 'ios' ? 50 : 25, right: 20, zIndex: 10, width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },
-  imgContainer: { width: SCREEN_WIDTH, height: SCREEN_HEIGHT * 0.75, justifyContent: 'center', alignItems: 'center' },
+  closeBtn: {
+    position: 'absolute',
+    top: Platform.OS === 'ios' ? 54 : 28,
+    right: 20,
+    zIndex: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  imgContainer: { width: SCREEN_WIDTH, height: SCREEN_HEIGHT * 0.74, justifyContent: 'center', alignItems: 'center' },
   fullImg: { width: SCREEN_WIDTH, height: '100%' },
   footer: { position: 'absolute', bottom: 40, left: 0, right: 0, alignItems: 'center', paddingHorizontal: 24 },
-  captionText: { color: 'rgba(255,255,255,0.9)', fontSize: 13, fontStyle: 'italic', textAlign: 'center' },
-  tapHintText: { color: 'rgba(255,255,255,0.4)', fontSize: 12 },
+  captionText: { color: 'rgba(255,255,255,0.9)', fontSize: 13, textAlign: 'center', lineHeight: 19 },
+  tapHintText: { color: 'rgba(255,255,255,0.5)', fontSize: 12 },
 });
 
 const cprStyles = StyleSheet.create({
   container: { padding: 16 },
-  promptRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16, marginTop: 8 },
-  promptTitle: { fontSize: 18, fontWeight: '800', color: '#1a1a2e', marginBottom: 2 },
-  promptSub: { fontSize: 12, color: '#666', lineHeight: 16 },
+  promptBlock: { marginBottom: 16 },
+  promptTitle: { fontSize: 20, fontWeight: '800', color: INK_DARK },
+  promptSub: { fontSize: 13, color: INK_MUTED, marginTop: 4, lineHeight: 19 },
 
   modeCard: {
-    backgroundColor: '#fff',
+    backgroundColor: CARD_BG,
     borderRadius: 14,
-    marginBottom: 16,
-    borderLeftWidth: 5,
-    overflow: 'hidden',
-    elevation: 3,
+    padding: 16,
+    marginBottom: 12,
     shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  modeHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  modeIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modeLabel: { fontSize: 16, fontWeight: '800', color: INK_DARK },
+  modeAge: { fontSize: 12, color: INK_MUTED, marginTop: 1 },
+  selectPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: SOFT_FILL,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  selectPillText: { fontSize: 12.5, fontWeight: '700', color: INK_DARK },
+
+  detailsList: { marginTop: 12, gap: 5 },
+  detailText: { fontSize: 13, color: INK_BODY, lineHeight: 18 },
+});
+
+const pagerStyles = StyleSheet.create({
+  page: { flex: 1, paddingTop: 16 },
+  pageContent: { paddingHorizontal: 16, paddingBottom: 24 },
+
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    gap: 10,
+    marginBottom: 14,
+  },
+  stepBadge: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: HEADER_RED,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  stepBadgeText: { fontSize: 13, fontWeight: '800', color: '#fff' },
+  title: {
+    flex: 1,
+    fontSize: 20,
+    fontWeight: '800',
+    color: INK_DARK,
+    lineHeight: 26,
+  },
+
+  imageArea: {
+    marginHorizontal: 16,
+    height: SCREEN_HEIGHT * 0.36,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: CARD_BG,
+    overflow: 'hidden',
+    marginBottom: 14,
+  },
+  img: { width: '100%', height: '100%', backgroundColor: SOFT_FILL },
+  imgPlaceholder: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+  },
+  placeholderLabel: { fontSize: 12, fontWeight: '600', color: INK_MUTED },
+
+  edgeBtn: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -22,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: CARD_BG,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 2,
+    shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
-    shadowRadius: 6,
+    shadowRadius: 4,
+    elevation: 2,
   },
-  modeHeader: { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 12 },
-  modeIconWrap: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center' },
-  modeLabel: { fontSize: 17, fontWeight: '800', marginBottom: 2 },
-  modeAge: { fontSize: 12, color: '#666' },
-  startBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
-  startBtnText: { color: '#fff', fontWeight: '800', fontSize: 13 },
+  edgeLeft: { left: 8 },
+  edgeRight: { right: 8 },
 
-  detailsRow: { paddingHorizontal: 14, paddingBottom: 14, paddingTop: 4, gap: 6 },
-  detailItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  detailText: { fontSize: 13, color: '#555' },
+  imgCaption: {
+    color: INK_MUTED,
+    fontSize: 12,
+    lineHeight: 17,
+    marginBottom: 10,
+  },
+  desc: { fontSize: 15, color: INK_BODY, lineHeight: 23 },
 });
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#f8f9fa' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40 },
-  loadingText: { marginTop: 12, color: '#666', fontSize: 15 },
-  errorText: { marginTop: 12, color: '#888', fontSize: 16 },
-  backBtn: { marginTop: 20, backgroundColor: '#e74c3c', paddingHorizontal: 24, paddingVertical: 10, borderRadius: 8 },
-  backBtnText: { color: '#fff', fontWeight: '700' },
+  root: { flex: 1, backgroundColor: SURFACE_BG },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 36 },
+  loadingText: { marginTop: 12, color: INK_MUTED, fontSize: 14, fontWeight: '600' },
+  errorText: { marginTop: 12, color: INK_DARK, fontSize: 16, fontWeight: '700' },
+  backBtn: { marginTop: 18, backgroundColor: INK_DARK, paddingHorizontal: 22, paddingVertical: 10, borderRadius: 10 },
+  backBtnText: { color: '#fff', fontWeight: '700', fontSize: 13.5 },
 
   stickyHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: Platform.OS === 'android' ? 30 : 20,
+    backgroundColor: HEADER_RED,
+    paddingTop: Platform.OS === 'android' ? 12 : 10,
     paddingBottom: 12,
     paddingHorizontal: 16,
-    gap: 10,
+    gap: 12,
   },
-  backArrow: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },
-  stickyTitle: { flex: 1, fontSize: 17, fontWeight: '800', color: '#fff' },
-  sos: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(0,0,0,0.25)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 },
-  sosText: { color: '#fff', fontWeight: '900', fontSize: 13 },
+  backArrow: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 4,
+  },
+  stickyTitle: { flex: 1, fontSize: 17, fontWeight: '800', color: '#fff', textAlign: 'center' },
+  headerCallBtn: {
+    width: 36,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
 
   scroll: { flex: 1 },
   scrollContent: { padding: 16 },
 
-  pillsRow: { paddingBottom: 14, gap: 8 },
-  pill: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#ddd', justifyContent: 'center', alignItems: 'center', elevation: 1 },
-  pillNum: { fontSize: 13, fontWeight: '800', color: '#555' },
-
-  stepsSectionLabel: { fontSize: 11, fontWeight: '800', color: '#999', letterSpacing: 1.2, marginBottom: 12 },
-
-  stepCard: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    marginBottom: 16,
-    overflow: 'hidden',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 5,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
+  stepIndexColumn: {
+    flexDirection: 'column',
+    gap: 8,
+    marginBottom: 18,
   },
-  stepHeader: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 12 },
-  stepNum: { width: 30, height: 30, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
-  stepNumText: { color: '#fff', fontSize: 13, fontWeight: '900' },
-  stepTitle: { flex: 1, fontSize: 15, fontWeight: '800', color: '#1a1a2e' },
-
-  stepImgWrap: { position: 'relative' },
-  stepImg: { width: '100%', height: 200 },
-  expandBadge: { position: 'absolute', top: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(0,0,0,0.5)', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 12 },
-  expandBadgeText: { color: '#fff', fontSize: 11, fontWeight: '600' },
-  imgCaptionBar: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.6)', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6 },
-  imgCaption: { color: '#fff', fontSize: 12, fontStyle: 'italic', flex: 1 },
-  stepImgPlaceholder: { height: 130, justifyContent: 'center', alignItems: 'center', gap: 6 },
-  placeholderLabel: { fontSize: 12, fontWeight: '700' },
-
-  stepBody: { padding: 14 },
-  stepDesc: { fontSize: 14, color: '#444', lineHeight: 22 },
+  stepIndexItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: CARD_BG,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  stepIndexNumCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: HEADER_RED,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  stepIndexNum: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  stepIndexLabel: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '700',
+    color: INK_DARK,
+  },
 
   watchVideoBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 12,
+    backgroundColor: CARD_BG,
     borderRadius: 14,
     padding: 16,
-    marginBottom: 20,
-    elevation: 3,
+    marginBottom: 16,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 1,
   },
-  watchVideoLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
-  watchVideoIconWrap: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center' },
-  watchVideoInfo: { flex: 1 },
-  watchVideoLabel: { fontSize: 10, fontWeight: '800', color: 'rgba(255,255,255,0.85)', letterSpacing: 1, marginBottom: 2 },
-  watchVideoTitle: { fontSize: 15, fontWeight: '800', color: '#fff', marginBottom: 2 },
-  watchVideoDurRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  watchVideoDur: { fontSize: 12, color: 'rgba(255,255,255,0.9)', fontWeight: '600' },
+  watchVideoTitle: { fontSize: 14.5, fontWeight: '800', color: INK_DARK },
+  watchVideoDur: { fontSize: 12, color: INK_MUTED, marginTop: 2 },
 
-  warningsCard: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, borderLeftWidth: 4, borderLeftColor: '#e67e22', elevation: 2 },
-  warningsHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-  warningsTitle: { fontSize: 15, fontWeight: '800', color: '#e67e22' },
-  warningRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 8 },
-  warningDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#e67e22', marginTop: 6 },
-  warningText: { flex: 1, fontSize: 13, color: '#444', lineHeight: 19 },
-
-  emergencyCard: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 16, borderLeftWidth: 4, borderLeftColor: '#e74c3c', elevation: 2 },
-  emergencyCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-  emergencyCardTitle: { fontSize: 15, fontWeight: '800', color: '#e74c3c' },
-  emergencyRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 8 },
-  emergencyRowText: { flex: 1, fontSize: 13, color: '#444', lineHeight: 19 },
-  call911Btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#e74c3c', borderRadius: 10, paddingVertical: 12, marginTop: 10 },
-  call911Text: { color: '#fff', fontSize: 15, fontWeight: '900' },
+  bottomBar: {
+    backgroundColor: CARD_BG,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
+    borderTopWidth: 1,
+    borderTopColor: BORDER,
+  },
+  call911Btn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: HEADER_RED,
+    borderRadius: 10,
+    paddingVertical: 14,
+  },
+  call911Text: { color: '#fff', fontSize: 15, fontWeight: '800' },
 });

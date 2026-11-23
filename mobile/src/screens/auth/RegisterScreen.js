@@ -15,7 +15,7 @@ const RULES = {
   firstName:       { validate: v => v.trim().length >= 2,       error: 'First name required.' },
   lastName:        { validate: v => v.trim().length >= 2,       error: 'Last name required.' },
   email:           { validate: v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()), error: 'Enter a valid email.' },
-  password:        { validate: v => v.length >= 6,              error: (v) => v.length === 0 ? 'This field is required.' : 'At least 6 characters required.' },
+  password:        { validate: v => v.length >= 6,              error: (v) => v.length === 0 ? 'Password is required.' : 'At least 6 characters required.' },
   confirmPassword: { validate: (v, form) => v.length === 0 || v === form.password, error: 'Password does not match.' },
 };
 
@@ -65,6 +65,13 @@ export default function RegisterScreen({ navigation }) {
         {/* ══ HEADER ══ */}
         <View style={styles.header}>
           <View style={styles.userRow}>
+            <TouchableOpacity
+              onPress={() => navigation.goBack()}
+              style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', marginRight: 10 }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="chevron-back" size={24} color="#fff" />
+            </TouchableOpacity>
             <View style={styles.avatar}>
               <Ionicons name="person-add" size={26} color="#fff" />
             </View>

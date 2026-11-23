@@ -7,6 +7,7 @@ import ContactsScreen from './ContactsScreen';
 import HistoryScreen from './HistoryScreen';
 import TipsScreen from './TipsScreen';
 import SettingsScreen from './SettingsScreen';
+import FeedbackHistoryScreen from './FeedbackHistoryScreen';
 
 const Stack = createStackNavigator();
 
@@ -20,6 +21,7 @@ export default function ProfileStack() {
         <Stack.Screen name="History"   component={HistoryScreen} />
         <Stack.Screen name="Tips"      component={TipsScreen} />
         <Stack.Screen name="Settings"  component={SettingsScreen} />
+        <Stack.Screen name="FeedbackHistory" component={FeedbackHistoryScreen} />
       </Stack.Navigator>
     </ProfileProvider>
   );

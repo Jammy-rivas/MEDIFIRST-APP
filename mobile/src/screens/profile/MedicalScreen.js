@@ -38,9 +38,8 @@ export default function MedicalScreen() {
       </SafeAreaView>
 
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollPad} showsVerticalScrollIndicator={false}>
-        <View style={s.secHeader}>
-          <Text style={s.secLabel}>Medical Profile</Text>
-          {!isGuest && (
+        {!isGuest && (
+          <View style={s.secHeader}>
             <TouchableOpacity 
               style={[s.editToggle, editing && s.editToggleOn]} 
               onPress={() => setEditing(!editing)}
@@ -49,8 +48,8 @@ export default function MedicalScreen() {
               <Ionicons name={editing ? 'close' : 'create-outline'} size={14} color={editing ? '#fff' : '#666'} />
               <Text style={[s.editToggleTxt, editing && { color: '#fff' }]}>{editing ? 'Cancel' : 'Edit'}</Text>
             </TouchableOpacity>
-          )}
-        </View>
+          </View>
+        )}
 
         {isGuest && (
           <View style={s.guestNote}>
@@ -62,7 +61,7 @@ export default function MedicalScreen() {
         <View style={s.medicalCard}>
           {/* Blood Type Row */}
           <View style={s.medicalRow}>
-            <View style={[s.medicalRowIcon, { backgroundColor: '#fdecea' }]}>
+            <View style={s.medicalRowIcon}>
               <Ionicons name="water" size={20} color="#e74c3c" />
             </View>
             <View style={s.medicalRowBody}>
@@ -97,7 +96,7 @@ export default function MedicalScreen() {
 
           {/* Allergies Row */}
           <View style={s.medicalRow}>
-            <View style={[s.medicalRowIcon, { backgroundColor: '#fef5ec' }]}>
+            <View style={s.medicalRowIcon}>
               <Ionicons name="alert-circle" size={20} color="#e67e22" />
             </View>
             <View style={s.medicalRowBody}>
@@ -114,9 +113,8 @@ export default function MedicalScreen() {
               ) : allergyList.length > 0 ? (
                 <View style={s.tagWrap}>
                   {allergyList.map((a, i) => (
-                    <View key={i} style={[s.tag, { backgroundColor: '#fef5ec', borderColor: '#fde3c8' }]}>
-                      <Ionicons name="alert-circle" size={11} color="#e67e22" />
-                      <Text style={[s.tagTxt, { color: '#e67e22' }]}>{a}</Text>
+                    <View key={i} style={[s.tag, { backgroundColor: '#f1f5f9', borderColor: '#e2e8f0' }]}>
+                      <Text style={[s.tagTxt, { color: '#1a1a2e' }]}>{a}</Text>
                     </View>
                   ))}
                 </View>
@@ -130,7 +128,7 @@ export default function MedicalScreen() {
 
           {/* Medical Conditions Row */}
           <View style={s.medicalRow}>
-            <View style={[s.medicalRowIcon, { backgroundColor: '#e8f4fb' }]}>
+            <View style={s.medicalRowIcon}>
               <Ionicons name="fitness" size={20} color="#2980b9" />
             </View>
             <View style={s.medicalRowBody}>
@@ -147,9 +145,8 @@ export default function MedicalScreen() {
               ) : condList.length > 0 ? (
                 <View style={s.tagWrap}>
                   {condList.map((c, i) => (
-                    <View key={i} style={[s.tag, { backgroundColor: '#e8f4fb', borderColor: '#c5dff1' }]}>
-                      <Ionicons name="fitness" size={11} color="#2980b9" />
-                      <Text style={[s.tagTxt, { color: '#2980b9' }]}>{c}</Text>
+                    <View key={i} style={[s.tag, { backgroundColor: '#f1f5f9', borderColor: '#e2e8f0' }]}>
+                      <Text style={[s.tagTxt, { color: '#1a1a2e' }]}>{c}</Text>
                     </View>
                   ))}
                 </View>
@@ -235,9 +232,9 @@ export default function MedicalScreen() {
 const s = StyleSheet.create({
   root:        { flex: 1, backgroundColor: '#f4f6f8' },
   scroll:      { flex: 1 },
-  scrollPad:   { padding: 14, paddingTop: 16 },
+  scrollPad:   { padding: 12, paddingTop: 16 },
   
-  secHeader:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, },
+  secHeader:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginBottom: 12 },
   secLabel:    { fontSize: 15, fontWeight: '800', color: '#1a1a2e' },
   editToggle:  { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#e2e8f0', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10 },
   editToggleOn:{ backgroundColor: '#e74c3c' },

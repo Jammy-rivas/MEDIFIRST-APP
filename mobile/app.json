@@ -11,8 +11,11 @@
       "policy": "appVersion"
     },
 
-    "updates": {
-      "fallbackToCacheTimeout": 0
+    "icon": "../assets/logo2.png",
+    "splash": {
+      "image": "./assets/logo2.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#f3f4f6"
     },
 
     "assetBundlePatterns": [
@@ -27,7 +30,7 @@
     "android": {
       "package": "com.medifirst.app",
       "adaptiveIcon": {
-        "backgroundColor": "#e74c3c"
+        "backgroundColor": "#f3f4f6"
       },
       "permissions": [
         "ACCESS_FINE_LOCATION",

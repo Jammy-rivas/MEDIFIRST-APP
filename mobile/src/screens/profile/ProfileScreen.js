@@ -1,7 +1,7 @@
 import React from 'react';
-import { 
-  View, Text, TouchableOpacity, StyleSheet, 
-  ScrollView, SafeAreaView, StatusBar, Platform, Image, ActivityIndicator 
+import {
+  View, Text, TouchableOpacity, StyleSheet,
+  ScrollView, SafeAreaView, StatusBar, Platform, Image, ActivityIndicator
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -16,11 +16,11 @@ const TABS = [
 
 function ProfileMenu() {
   const navigation = useNavigation();
-  const { 
-    user, profile, loading, profileImage, 
-    handleLogout, pickPhoto, isDownloaded, downloading, downloadProgress, handleDownload 
+  const {
+    user, profile, loading, profileImage,
+    handleLogout, pickPhoto, isDownloaded, downloading, downloadProgress, promptVisible, handleDownload, dismissPrompt
   } = useProfile();
-  
+
   const initials = ((user?.firstName?.[0] || '') + (user?.lastName?.[0] || '')).toUpperCase();
 
   if (loading) {
@@ -34,14 +34,14 @@ function ProfileMenu() {
 
   return (
     <View style={s.root}>
-      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent={true} />
-      
-      {/* ══ HEADER ══ */}
+      <StatusBar barStyle="light-content" backgroundColor="#e74c3c" />
+
+      {/* ══ VIBRANT RED HEADER ══ */}
       <SafeAreaView style={s.header} edges={['top']}>
         {Platform.OS === 'android' && <View style={{ height: StatusBar.currentHeight || 0 }} />}
         <View style={s.hdrContent}>
-          
-          {/* Interactive Avatar with Photo Picker */}
+
+          {/* Circular Interactive Avatar */}
           <TouchableOpacity style={s.avatarWrap} onPress={pickPhoto} activeOpacity={0.9}>
             {profileImage ? (
               <Image source={{ uri: profileImage }} style={s.avatarImg} />
@@ -51,49 +51,38 @@ function ProfileMenu() {
               </View>
             )}
             <View style={s.cameraPin}>
-              <Ionicons name="camera" size={9} color="#fff" />
+              <Ionicons name="camera" size={10} color="#fff" />
             </View>
           </TouchableOpacity>
 
           <View style={s.hdrMeta}>
-            <Text style={s.hdrName} numberOfLines={1}>{user?.firstName} {user?.lastName}</Text>
-            <Text style={s.hdrEmail} numberOfLines={1}>{user?.email}</Text>
-            <View style={s.verifiedBadge}>
-              <Ionicons name="shield-checkmark" size={10} color="#fff" />
-              <Text style={s.verifiedText}>Verified Member</Text>
+            <View style={s.nameRow}>
+              <Text style={s.hdrName} numberOfLines={1}>{user?.firstName} {user?.lastName}</Text>
             </View>
+            <Text style={s.hdrEmail} numberOfLines={1}>{user?.email}</Text>
           </View>
 
-          <View style={s.hdrActions}>
-            <TouchableOpacity style={[s.hdrIconBtn, s.hdrSignOutBtn]} onPress={handleLogout} activeOpacity={0.85}>
-              <Ionicons name="log-out-outline" size={20} color="#fff" />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        <View style={s.privacyStrip}>
-          <View style={s.privacyDot} />
-          <Text style={s.privacyText}>Your medical data is private and encrypted</Text>
+          <TouchableOpacity style={s.hdrSignOutBtn} onPress={handleLogout} activeOpacity={0.8}>
+            <Ionicons name="log-out-outline" size={26} color="#fff" />
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
 
-      {/* ══ SECTION CARDS ══ */}
+      {/* ══ MAIN CONTENT SECTIONS ══ */}
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollPad} showsVerticalScrollIndicator={false}>
+
+        <Text style={s.sectionLabel}>YOUR PROFILE SECTIONS</Text>
         <View style={s.tabBarCard}>
-          <View style={s.cardHeaderStrip}>
-            <Ionicons name="grid-outline" size={13} color="#c0392b" />
-            <Text style={s.cardHeaderText}>Your Profile Sections</Text>
-          </View>
           {TABS.map((tab, i) => (
             <React.Fragment key={tab.key}>
               {i > 0 && <View style={s.cardDivider} />}
               <TouchableOpacity
                 style={s.cardRow}
                 onPress={() => navigation.navigate(tab.key)}
-                activeOpacity={0.82}
+                activeOpacity={0.75}
               >
-                <View style={[s.rowIcon, { backgroundColor: tab.bg }]}>
-                  <Ionicons name={tab.icon} size={20} color={tab.color} />
+                <View style={s.rowIcon}>
+                  <Ionicons name={tab.icon} size={22} color={tab.color} />
                 </View>
                 <View style={s.rowText}>
                   <Text style={s.rowTitle}>{tab.label}</Text>
@@ -105,40 +94,82 @@ function ProfileMenu() {
           ))}
         </View>
 
-        {/* ══ DOWNLOAD GUIDES CARD ══ */}
-        <TouchableOpacity style={s.downloadCard} onPress={handleDownload} disabled={downloading} activeOpacity={0.82}>
-          <View style={[s.downloadIcon, { backgroundColor: isDownloaded ? '#27ae60' : '#8e44ad' }]}>
-            {downloading ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Ionicons name={isDownloaded ? 'checkmark-circle' : 'download'} size={22} color="#fff" />
-            )}
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.downloadTitle}>
-              {downloading ? `Saving guides… ${downloadProgress}/9` : isDownloaded ? 'Guides Downloaded' : 'Download Guides'}
-            </Text>
-            {downloading ? (
-              <View style={s.downloadProgressWrap}>
-                <View style={[s.downloadProgressFill, { width: `${(downloadProgress / 9) * 100}%` }]} />
-              </View>
-            ) : (
-              <Text style={s.downloadSub}>
-                {isDownloaded ? '9 guides saved — works offline' : 'Save all 9 guides for offline use'}
-              </Text>
-            )}
-          </View>
-          {!downloading && (
-            <View style={[s.downloadBadge, { backgroundColor: isDownloaded ? '#e9f7ef' : '#f5eef8' }]}>
-              <Text style={[s.downloadBadgeText, { color: isDownloaded ? '#27ae60' : '#8e44ad' }]}>
-                {isDownloaded ? 'SAVED' : 'FREE'}
-              </Text>
+        {/* ══ DOWNLOAD GUIDES ══ */}
+        <Text style={s.sectionLabel}>OFFLINE STORAGE</Text>
+        <View style={s.tabBarCard}>
+          <TouchableOpacity style={s.cardRow} onPress={handleDownload} disabled={downloading} activeOpacity={0.82}>
+            <View style={s.rowIcon}>
+              {downloading
+                ? <ActivityIndicator size="small" color={isDownloaded ? '#27ae60' : '#e74c3c'} />
+                : <Ionicons name={isDownloaded ? 'checkmark-circle' : 'download'} size={22} color={isDownloaded ? '#27ae60' : '#e74c3c'} />}
             </View>
-          )}
-        </TouchableOpacity>
+            <View style={s.rowText}>
+              <Text style={s.rowTitle}>
+                {downloading ? `Saving guides… ${downloadProgress}/9` : isDownloaded ? 'Guides Downloaded' : 'Download Guides'}
+              </Text>
+              {downloading ? (
+                <View style={[s.downloadProgressWrap, { backgroundColor: isDownloaded ? '#e9f7ef' : '#fdecea' }]}>
+                  <View style={[s.downloadProgressFill, { width: `${(downloadProgress / 9) * 100}%`, backgroundColor: isDownloaded ? '#27ae60' : '#e74c3c' }]} />
+                </View>
+              ) : (
+                <Text style={s.rowSub}>
+                  {isDownloaded ? '9 guides saved — works offline' : 'Save all 9 guides for offline use'}
+                </Text>
+              )}
+            </View>
+            {!downloading && !isDownloaded && (
+              <Ionicons name="chevron-forward" size={18} color="#ccc" />
+            )}
+          </TouchableOpacity>
+          <View style={s.cardDivider} />
+          <TouchableOpacity style={s.cardRow} onPress={() => navigation.navigate('Sources')} activeOpacity={0.82}>
+            <View style={s.rowIcon}><Ionicons name="document-text" size={22} color="#8e44ad" /></View>
+            <View style={s.rowText}><Text style={s.rowTitle}>Sources & References</Text><Text style={s.rowSub}>Medical guidelines & literature</Text></View>
+            <Ionicons name="chevron-forward" size={18} color="#ccc" />
+          </TouchableOpacity>
+        </View>
 
-        <View style={{ height: 30 }} />
+        <View style={{ height: 40 }} />
       </ScrollView>
+
+      {promptVisible && (
+        <View style={s.bottomPromptContainer}>
+          <View style={s.bottomPromptCard}>
+            <View style={s.bottomPromptHeader}>
+              <View style={s.bottomPromptIconWrap}>
+                <Ionicons name="cloud-download-outline" size={20} color="#1e293b" />
+              </View>
+              <View style={s.bottomPromptTextWrap}>
+                <Text style={s.bottomPromptTitle}>Download First Aid Guides</Text>
+                <Text style={s.bottomPromptDesc}>
+                  Download the guides so you always have access to First Aid information without internet.
+                </Text>
+              </View>
+            </View>
+            <View style={s.bottomPromptActions}>
+              <TouchableOpacity
+                style={s.bottomPromptSkipBtn}
+                onPress={dismissPrompt}
+                activeOpacity={0.7}
+              >
+                <Text style={s.bottomPromptSkipText}>No thanks</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={s.bottomPromptDownloadBtn}
+                onPress={() => handleDownload(true)}
+                activeOpacity={0.85}
+                disabled={downloading}
+              >
+                {downloading ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={s.bottomPromptDownloadBtnText}>Download</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -149,51 +180,158 @@ export default function ProfileScreen() {
 
 const s = StyleSheet.create({
   root:        { flex: 1, backgroundColor: '#f4f6f8' },
-  center:      { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 40 },
-  loadingText: { marginTop: 10, color: '#999', fontSize: 14 },
-  
-  header:      { backgroundColor: '#e74c3c', elevation: 6, shadowColor: '#c0392b', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 8 },
-  hdrContent:  { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 30, paddingBottom: 12, gap: 12 },
-  
-  avatarWrap:    { position: 'relative' },
-  avatarImg:     { width: 54, height: 54, borderRadius: 16, borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)' },
-  avatarFallback: { width: 54, height: 54, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.22)', borderWidth: 2, borderColor: 'rgba(255,255,255,0.4)', justifyContent: 'center', alignItems: 'center' },
-  avatarInitials: { fontSize: 18, fontWeight: '900', color: '#fff' },
-  cameraPin:     { position: 'absolute', bottom: -2, right: -2, width: 18, height: 18, borderRadius: 9, backgroundColor: '#27ae60', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#e74c3c' },
-  
+  center:      { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingText: { marginTop: 10, color: '#64748b', fontSize: 13, fontWeight: '600' },
+
+  /* Vibrant Red Header */
+  header: {
+    backgroundColor: '#e74c3c',
+    shadowColor: '#c0392b',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    paddingTop: 11,
+    elevation: 6
+  },
+  hdrContent:  { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
+
+  avatarWrap:     { position: 'relative' },
+  avatarImg:      { width: 52, height: 52, borderRadius: 26, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.7)' },
+  avatarFallback: { width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.22)', justifyContent: 'center', alignItems: 'center', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.4)' },
+  avatarInitials: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  cameraPin:      { position: 'absolute', bottom: 0, right: 0, width: 18, height: 18, borderRadius: 9, backgroundColor: '#27ae60', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#e74c3c' },
+
   hdrMeta:       { flex: 1 },
-  hdrName:       { fontSize: 17, fontWeight: '900', color: '#fff', marginBottom: 2 },
-  hdrEmail:      { fontSize: 12.5, color: 'rgba(255,255,255,0.78)', marginBottom: 5, fontStyle: 'italic' },
-  verifiedBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.22)', paddingHorizontal: 6, paddingVertical: 3, borderRadius: 20 },
-  verifiedText:  { color: '#fff', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
-  
-  hdrActions:    { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  hdrIconBtn:    { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.15)', justifyContent: 'center', alignItems: 'center' },
-  hdrSignOutBtn: { backgroundColor: 'rgba(255,255,255,0.15)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
-  
-  privacyStrip:  { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: 'rgba(0,0,0,0.12)', paddingHorizontal: 16, paddingVertical: 8 },
-  privacyDot:    { width: 7, height: 7, borderRadius: 4, backgroundColor: '#2ecc71' },
-  privacyText:   { fontSize: 12.5, color: 'rgba(255,255,255,0.9)', fontWeight: '500', flex: 1 },
-  
+  nameRow:       { flexDirection: 'row', alignItems: 'center' },
+  hdrName:       { fontSize: 16, fontWeight: '700', color: '#fff' },
+  hdrEmail:      { fontSize: 12, color: 'rgba(255,255,255,0.8)', marginTop: 1 },
+
+  hdrSignOutBtn: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
+
+  /* Scrollable Body */
   scroll:        { flex: 1 },
-  scrollPad:     { padding: 14, paddingTop: 16 },
-  
-  tabBarCard:    { backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden', elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, borderWidth: 1, borderColor: '#f0f0f0' },
-  cardHeaderStrip: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#fef5f5', paddingHorizontal: 16, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#fce8e8' },
-  cardHeaderText:  { fontSize: 11, color: '#c0392b', fontWeight: '700', letterSpacing: 0.4 },
-  cardRow:         { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 13 },
-  cardDivider:     { height: 1, backgroundColor: '#f3f4f6', marginHorizontal: 16 },
-  rowIcon:         { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  rowText:         { flex: 1 },
-  rowTitle:        { fontSize: 14, fontWeight: '800', color: '#1a1a2e' },
-  rowSub:          { fontSize: 11, color: '#888', marginTop: 2 },
-  
-  downloadCard:          { flexDirection: 'row', alignItems: 'center', gap: 13, backgroundColor: '#fff', borderRadius: 16, padding: 16, marginTop: 14, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, borderWidth: 1, borderColor: '#f0f0f0' },
-  downloadIcon:          { width: 44, height: 44, borderRadius: 13, justifyContent: 'center', alignItems: 'center' },
-  downloadTitle:         { fontSize: 14.5, fontWeight: '800', color: '#1a1a2e', marginBottom: 2 },
-  downloadSub:           { fontSize: 11.5, color: '#888' },
-  downloadProgressWrap: { height: 5, backgroundColor: '#f0e6fc', borderRadius: 3, marginTop: 6, overflow: 'hidden' },
-  downloadProgressFill: { height: 5, backgroundColor: '#8e44ad', borderRadius: 3 },
-  downloadBadge:         { borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4 },
-  downloadBadgeText:     { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4 },
+  scrollPad:     { padding: 16, paddingTop: 14 },
+
+  sectionLabel:  { fontSize: 11, fontWeight: '700', color: '#64748b', letterSpacing: 1, marginBottom: 8, marginTop: 10, marginLeft: 2 },
+
+  tabBarCard: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2
+  },
+  cardRow:     { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 15, gap: 14 },
+  cardDivider: { height: 1, backgroundColor: '#f1f5f9', marginLeft: 70 },
+  rowIcon:     { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  rowText:     { flex: 1 },
+  rowTitle:    { fontSize: 14, fontWeight: '700', color: '#1a1a2e' },
+  rowSub:      { fontSize: 11.5, color: '#64748b', marginTop: 2 },
+
+  downloadCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+    marginTop: 12
+  },
+  downloadIcon:         { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  downloadTitle:        { fontSize: 14, fontWeight: '700', color: '#1a1a2e', marginBottom: 2 },
+  downloadSub:          { fontSize: 11.5, color: '#64748b' },
+  downloadProgressWrap: { height: 4, backgroundColor: '#f0e6fc', borderRadius: 2, marginTop: 6, overflow: 'hidden' },
+  downloadProgressFill: { height: 4, backgroundColor: '#8e44ad', borderRadius: 2 },
+  downloadBtnPill:      { borderRadius: 8, paddingHorizontal: 11, paddingVertical: 6 },
+  downloadBtnTxt:       { fontSize: 11, fontWeight: '700', letterSpacing: 0.3 },
+
+  bottomPromptContainer: {
+    position: 'absolute',
+    bottom: 12,
+    left: 14,
+    right: 14,
+    zIndex: 9999,
+    elevation: 10,
+  },
+  bottomPromptCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 6,
+  },
+  bottomPromptHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginBottom: 12,
+  },
+  bottomPromptIconWrap: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  bottomPromptTextWrap: { flex: 1 },
+  bottomPromptTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 3,
+  },
+  bottomPromptDesc: {
+    fontSize: 12,
+    color: '#64748b',
+    lineHeight: 17,
+  },
+  bottomPromptActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 10,
+  },
+  bottomPromptSkipBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#ffffff',
+  },
+  bottomPromptSkipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  bottomPromptDownloadBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 18,
+    borderRadius: 8,
+    backgroundColor: '#0f172a',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 80,
+  },
+  bottomPromptDownloadBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
 });

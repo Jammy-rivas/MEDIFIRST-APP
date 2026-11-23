@@ -1,16 +1,18 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet, StatusBar, Platform, TextInput, ActivityIndicator, Alert, SafeAreaView,
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, StatusBar, Platform, TextInput,
+  ActivityIndicator, Alert, SafeAreaView, Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  getAdminActivity, getHospitals, createHospital, deleteHospital,
+  getAdminActivity, getHospitals, createHospital, updateHospital, deleteHospital,
   getChatbotResponses, createChatbotResponse, deleteChatbotResponse,
   deleteGuide, getAdminUsers, setUserActive, getAdminHotlines, createHotline, updateHotline, deleteHotline,
   getSystemSettings, updateSystemSetting,
 } from '../../api/adminApi';
+import AdminContentScreen from './AdminContentScreen';
 
-// ── Refined Reusable Header ──
+// ── Header ──
 const Header = ({ title, onBack }) => (
   <SafeAreaView style={hStyles.bar} edges={['top']}>
     <StatusBar barStyle="light-content" backgroundColor="#0f172a" />
@@ -29,12 +31,12 @@ const hStyles = StyleSheet.create({
   title: { flex: 1, textAlign: 'center', color: '#fff', fontSize: 16, fontWeight: '800' },
 });
 
-// ── Refined Card Component with Icon and Badges ──
+// ── Card ──
 const Card = ({ icon, iconColor, iconBg, title, subtitle, right }) => (
   <View style={gStyles.card}>
     {icon && (
-      <View style={[gStyles.iconBox, { backgroundColor: iconBg || '#f1f5f9' }]}>
-        <Ionicons name={icon} size={18} color={iconColor || '#475569'} />
+      <View style={gStyles.iconBox}>
+        <Ionicons name={icon} size={20} color={iconColor || '#334155'} />
       </View>
     )}
     <View style={{ flex: 1, marginRight: 8 }}>
@@ -52,11 +54,55 @@ const gStyles = StyleSheet.create({
   cardSub: { fontSize: 11.5, color: '#64748b', marginTop: 2, lineHeight: 16 },
 });
 
+// ── Reusable edit sheet (used by hotlines and hospitals) ──
+function EditSheet({ visible, title, fields, onChange, onSave, onClose, saving }) {
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={scr.modalBackdrop}>
+        <View style={scr.modalBox}>
+          <View style={scr.modalHead}>
+            <Text style={scr.modalTitle}>{title}</Text>
+            <TouchableOpacity onPress={onClose}>
+              <Ionicons name="close" size={20} color="#64748b" />
+            </TouchableOpacity>
+          </View>
+
+          {fields.map((f) => (
+            <View key={f.key}>
+              <Text style={scr.fieldLbl}>{f.label}</Text>
+              <TextInput
+                style={scr.input}
+                value={f.value}
+                onChangeText={(v) => onChange(f.key, v)}
+                placeholder={f.placeholder}
+                placeholderTextColor="#94a3b8"
+                keyboardType={f.keyboardType || 'default'}
+              />
+            </View>
+          ))}
+
+          <View style={scr.modalActions}>
+            <TouchableOpacity style={[scr.modalBtn, { backgroundColor: '#e2e8f0' }]} onPress={onClose}>
+              <Text style={[scr.modalBtnTxt, { color: '#475569' }]}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[scr.modalBtn, { backgroundColor: '#0f172a' }]} onPress={onSave} disabled={saving}>
+              {saving ? <ActivityIndicator color="#fff" /> : <Text style={scr.modalBtnTxt}>Save Changes</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // 1. INCIDENT & CONCERN REPORTS
 // ════════════════════════════════════════════════════════════════════════════
 export function AdminReports({ navigation, route }) {
-  const reports = route.params?.reports || [];
+  const [reports, setReports] = useState(route.params?.reports || []);
+  const handleDelete = (id) => {
+    setReports(prev => prev.filter(r => (r._id || r.id) !== id));
+  };
   return (
     <View style={scr.root}>
       <Header title="Incident & Concern Reports" onBack={() => navigation.goBack()} />
@@ -65,21 +111,26 @@ export function AdminReports({ navigation, route }) {
           <Text style={scr.empty}>No reports submitted yet.</Text>
         ) : (
           reports.map((r, i) => (
-            <Card
-              key={r._id || i}
-              icon="document-text"
-              iconColor="#8e44ad"
-              iconBg="#f5eef8"
-              title={r.subject || r.type || 'Report'}
-              subtitle={`${r.type || 'General'} · ${r.message || ''}`}
-              right={
-                <View style={[scr.badge, { backgroundColor: r.status === 'new' ? '#fdecea' : '#e9f7ef' }]}>
-                  <Text style={[scr.badgeTxt, { color: r.status === 'new' ? '#e74c3c' : '#27ae60' }]}>
-                    {r.status || 'new'}
-                  </Text>
-                </View>
-              }
-            />
+            <View key={r._id || i} style={{ marginBottom: 10 }}>
+              <Card
+                icon="document-text"
+                iconColor="#8e44ad"
+                title={r.subject || r.type || 'Report'}
+                subtitle={`${r.type || 'General'} · ${r.message || ''}`}
+                right={
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <View style={scr.badge}>
+                      <Text style={[scr.badgeTxt, { color: '#7f8c8d' }]}>
+                        {r.status || 'new'}
+                      </Text>
+                    </View>
+                    <TouchableOpacity onPress={() => handleDelete(r._id || i)} style={{ padding: 6 }}>
+                      <Ionicons name="trash-outline" size={18} color="#e74c3c" />
+                    </TouchableOpacity>
+                  </View>
+                }
+              />
+            </View>
           ))
         )}
       </ScrollView>
@@ -88,8 +139,11 @@ export function AdminReports({ navigation, route }) {
 }
 
 export function AdminConcerns({ navigation, route }) {
-  const reports = route.params?.reports || [];
+  const [reports, setReports] = useState(route.params?.reports || []);
   const feedback = reports.filter((r) => (r.type || 'feedback') === 'feedback');
+  const handleDelete = (id) => {
+    setReports(prev => prev.filter(r => (r._id || r.id) !== id));
+  };
   return (
     <View style={scr.root}>
       <Header title="User Concerns & Feedback" onBack={() => navigation.goBack()} />
@@ -98,14 +152,19 @@ export function AdminConcerns({ navigation, route }) {
           <Text style={scr.empty}>No user concerns submitted yet.</Text>
         ) : (
           feedback.map((r, i) => (
-            <Card
-              key={r._id || i}
-              icon="chatbox-ellipses"
-              iconColor="#f39c12"
-              iconBg="#fef9e7"
-              title={r.subject || 'Feedback'}
-              subtitle={r.message || ''}
-            />
+            <View key={r._id || i} style={{ marginBottom: 10 }}>
+              <Card
+                icon="chatbox-ellipses"
+                iconColor="#f39c12"
+                title={r.subject || 'Feedback'}
+                subtitle={r.message || ''}
+                right={
+                  <TouchableOpacity onPress={() => handleDelete(r._id || i)} style={{ padding: 6 }}>
+                    <Ionicons name="trash-outline" size={18} color="#e74c3c" />
+                  </TouchableOpacity>
+                }
+              />
+            </View>
           ))
         )}
       </ScrollView>
@@ -146,53 +205,7 @@ export function AdminUsage({ navigation, route }) {
 // ════════════════════════════════════════════════════════════════════════════
 // 3. MANAGE FIRST-AID CONTENT
 // ════════════════════════════════════════════════════════════════════════════
-export function AdminContent({ navigation, route }) {
-  const [guides, setGuides] = React.useState(route.params?.guides || []);
-  const remove = (g) =>
-    Alert.alert('Delete Guide', `Delete "${g.title}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteGuide(g._id);
-            setGuides((p) => p.filter((x) => x._id !== g._id));
-          } catch {
-            Alert.alert('Error', 'Delete failed.');
-          }
-        },
-      },
-    ]);
-
-  return (
-    <View style={scr.root}>
-      <Header title="First-Aid Content Management" onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={scr.pad}>
-        <Text style={scr.note}>Tap the trash icon to delete outdated or incorrect guides.</Text>
-        {guides.length === 0 ? (
-          <Text style={scr.empty}>No guides found.</Text>
-        ) : (
-          guides.map((g, i) => (
-            <Card
-              key={g._id || i}
-              icon="book"
-              iconColor="#c0392b"
-              iconBg="#fdecea"
-              title={g.title}
-              subtitle={`Category: ${g.category} · Severity: ${g.severity || 'General'}`}
-              right={
-                <TouchableOpacity style={scr.delBtn} onPress={() => remove(g)}>
-                  <Ionicons name="trash-outline" size={16} color="#e74c3c" />
-                </TouchableOpacity>
-              }
-            />
-          ))
-        )}
-      </ScrollView>
-    </View>
-  );
-}
+export const AdminContent = AdminContentScreen;
 
 // ════════════════════════════════════════════════════════════════════════════
 // 4. EMERGENCY ACTIVITY LOGS
@@ -247,7 +260,7 @@ export function AdminActivity({ navigation }) {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// 5. HOSPITAL LOCATOR DATA
+// 5. HOSPITAL LOCATOR DATA (add, edit, delete)
 // ════════════════════════════════════════════════════════════════════════════
 export function AdminHospitals({ navigation }) {
   const [list, setList] = useState([]);
@@ -256,6 +269,10 @@ export function AdminHospitals({ navigation }) {
   const [city, setCity] = useState('');
   const [phone, setPhone] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Edit state
+  const [editing, setEditing] = useState(null); // { _id, name, city, phone } or null
+  const [editSaving, setEditSaving] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -281,6 +298,28 @@ export function AdminHospitals({ navigation }) {
       Alert.alert('Error', 'Could not add hospital.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const openEdit = (h) => setEditing({ _id: h._id, name: h.name || '', city: h.city || '', phone: h.phone || '' });
+
+  const saveEdit = async () => {
+    if (!editing.name.trim()) return Alert.alert('Missing Field', 'Hospital name is required.');
+    try {
+      setEditSaving(true);
+      const clean = {
+        name: editing.name.trim(),
+        city: editing.city.trim(),
+        phone: editing.phone.trim(),
+      };
+      await updateHospital(editing._id, clean);
+      setList((p) => p.map((x) => (x._id === editing._id ? { ...x, ...clean } : x)));
+      setEditing(null);
+      Alert.alert('Saved', 'Hospital updated on the server.');
+    } catch (e) {
+      Alert.alert('Not Saved', e?.response?.data?.message || 'The server did not save this change. Try again.');
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -313,6 +352,7 @@ export function AdminHospitals({ navigation }) {
   return (
     <View style={scr.root}>
       <Header title="Hospital Locator Data" onBack={() => navigation.goBack()} />
+
       <View style={scr.formBox}>
         <Text style={scr.formTitle}>Add New Emergency Facility</Text>
         <TextInput style={scr.input} placeholder="Hospital Name" placeholderTextColor="#94a3b8" value={name} onChangeText={setName} />
@@ -322,6 +362,7 @@ export function AdminHospitals({ navigation }) {
           {saving ? <ActivityIndicator color="#fff" /> : <Text style={scr.addBtnTxt}>Save Hospital</Text>}
         </TouchableOpacity>
       </View>
+
       <ScrollView contentContainerStyle={scr.pad}>
         {list.length === 0 ? (
           <Text style={scr.empty}>No hospitals in the directory yet.</Text>
@@ -335,14 +376,33 @@ export function AdminHospitals({ navigation }) {
               title={h.name}
               subtitle={`${h.city || 'Cebu'} · ${h.phone || 'No phone listed'}`}
               right={
-                <TouchableOpacity style={scr.delBtn} onPress={() => remove(h)}>
-                  <Ionicons name="trash-outline" size={16} color="#e74c3c" />
-                </TouchableOpacity>
+                <View style={scr.rowBtns}>
+                  <TouchableOpacity style={scr.editBtn} onPress={() => openEdit(h)}>
+                    <Ionicons name="pencil-outline" size={16} color="#059669" />
+                  </TouchableOpacity>
+                  <TouchableOpacity style={scr.delBtn} onPress={() => remove(h)}>
+                    <Ionicons name="trash-outline" size={16} color="#e74c3c" />
+                  </TouchableOpacity>
+                </View>
               }
             />
           ))
         )}
       </ScrollView>
+
+      <EditSheet
+        visible={!!editing}
+        title="Edit Hospital"
+        saving={editSaving}
+        onClose={() => setEditing(null)}
+        onSave={saveEdit}
+        onChange={(key, value) => setEditing((p) => ({ ...p, [key]: value }))}
+        fields={[
+          { key: 'name', label: 'Hospital Name', value: editing?.name || '', placeholder: 'Hospital name' },
+          { key: 'city', label: 'City / Location', value: editing?.city || '', placeholder: 'City or location' },
+          { key: 'phone', label: 'Phone Number', value: editing?.phone || '', placeholder: 'Phone number', keyboardType: 'phone-pad' },
+        ]}
+      />
     </View>
   );
 }
@@ -532,7 +592,7 @@ export function AdminUsers({ navigation }) {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// 8. EMERGENCY HOTLINES
+// 8. EMERGENCY HOTLINES (add, edit, on/off, delete)
 // ════════════════════════════════════════════════════════════════════════════
 export function AdminHotlines({ navigation }) {
   const [list, setList] = useState([]);
@@ -541,6 +601,10 @@ export function AdminHotlines({ navigation }) {
   const [number, setNumber] = useState('');
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Edit state
+  const [editing, setEditing] = useState(null); // { _id, name, number, description } or null
+  const [editSaving, setEditSaving] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -566,6 +630,35 @@ export function AdminHotlines({ navigation }) {
       Alert.alert('Error', 'Could not add hotline.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const openEdit = (h) => setEditing({
+    _id: h._id,
+    name: h.name || '',
+    number: h.number || '',
+    description: h.description || '',
+  });
+
+  const saveEdit = async () => {
+    if (!editing.name.trim() || !editing.number.trim()) {
+      return Alert.alert('Missing Fields', 'Name and number are required.');
+    }
+    try {
+      setEditSaving(true);
+      const clean = {
+        name: editing.name.trim(),
+        number: editing.number.trim(),
+        description: editing.description.trim(),
+      };
+      await updateHotline(editing._id, clean);
+      setList((p) => p.map((x) => (x._id === editing._id ? { ...x, ...clean } : x)));
+      setEditing(null);
+      Alert.alert('Saved', 'Hotline updated on the server.');
+    } catch (e) {
+      Alert.alert('Not Saved', e?.response?.data?.message || 'The server did not save this change. Try again.');
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -614,6 +707,7 @@ export function AdminHotlines({ navigation }) {
   return (
     <View style={scr.root}>
       <Header title="Emergency Hotlines" onBack={() => navigation.goBack()} />
+
       <View style={scr.formBox}>
         <Text style={scr.formTitle}>Add One-Tap Emergency Hotline</Text>
         <TextInput style={scr.input} placeholder="Name (e.g. Red Cross Cebu)" placeholderTextColor="#94a3b8" value={name} onChangeText={setName} />
@@ -623,6 +717,7 @@ export function AdminHotlines({ navigation }) {
           {saving ? <ActivityIndicator color="#fff" /> : <Text style={scr.addBtnTxt}>Save Hotline</Text>}
         </TouchableOpacity>
       </View>
+
       <ScrollView contentContainerStyle={scr.pad}>
         {list.length === 0 ? (
           <Text style={scr.empty}>No hotlines configured yet.</Text>
@@ -636,13 +731,16 @@ export function AdminHotlines({ navigation }) {
               title={h.name}
               subtitle={`${h.number}${h.description ? ` · ${h.description}` : ''}`}
               right={
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View style={scr.rowBtns}>
                   <TouchableOpacity
                     style={[scr.toggleBtn, h.isActive ? scr.toggleOn : scr.toggleOff]}
                     onPress={() => toggle(h)}
                     activeOpacity={0.8}
                   >
                     <Text style={scr.toggleTxt}>{h.isActive ? 'Active' : 'Off'}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={scr.editBtn} onPress={() => openEdit(h)}>
+                    <Ionicons name="pencil-outline" size={16} color="#059669" />
                   </TouchableOpacity>
                   <TouchableOpacity style={scr.delBtn} onPress={() => remove(h)}>
                     <Ionicons name="trash-outline" size={16} color="#e74c3c" />
@@ -653,6 +751,20 @@ export function AdminHotlines({ navigation }) {
           ))
         )}
       </ScrollView>
+
+      <EditSheet
+        visible={!!editing}
+        title="Edit Hotline"
+        saving={editSaving}
+        onClose={() => setEditing(null)}
+        onSave={saveEdit}
+        onChange={(key, value) => setEditing((p) => ({ ...p, [key]: value }))}
+        fields={[
+          { key: 'name', label: 'Name', value: editing?.name || '', placeholder: 'e.g. Red Cross Cebu' },
+          { key: 'number', label: 'Number', value: editing?.number || '', placeholder: 'e.g. 143', keyboardType: 'phone-pad' },
+          { key: 'description', label: 'Description', value: editing?.description || '', placeholder: 'Optional' },
+        ]}
+      />
     </View>
   );
 }
@@ -741,21 +853,33 @@ const scr = StyleSheet.create({
   pad: { padding: 14 },
   empty: { textAlign: 'center', color: '#94a3b8', marginTop: 40, fontSize: 13.5, fontStyle: 'italic' },
   note: { fontSize: 11.5, color: '#64748b', marginBottom: 12, marginLeft: 2, fontWeight: '600' },
-  
+
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
   badgeTxt: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.3 },
-  views: { fontSize: 12.5, fontWeight: '900', color: '#2980b9' },
-  
+  views: { fontSize: 12.5, fontWeight: '900', color: '#7f8c8d' },
+
+  rowBtns: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  editBtn: { width: 34, height: 34, borderRadius: 9, backgroundColor: '#e9f7ef', justifyContent: 'center', alignItems: 'center' },
   delBtn: { width: 34, height: 34, borderRadius: 9, backgroundColor: '#fdecea', justifyContent: 'center', alignItems: 'center' },
-  
+
   toggleBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   toggleOn: { backgroundColor: '#27ae60' },
   toggleOff: { backgroundColor: '#cbd5e1' },
   toggleTxt: { color: '#fff', fontSize: 11, fontWeight: '800' },
-  
+
   formBox: { backgroundColor: '#fff', borderRadius: 16, padding: 16, margin: 14, borderWidth: 1, borderColor: '#e2e8f0', elevation: 1 },
   formTitle: { fontSize: 13.5, fontWeight: '800', color: '#1a1a2e', marginBottom: 10 },
   input: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13.5, color: '#1e293b', backgroundColor: '#f8fafc', marginBottom: 10, textAlignVertical: 'top' },
   addBtn: { backgroundColor: '#0f172a', borderRadius: 10, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   addBtnTxt: { color: '#fff', fontWeight: '800', fontSize: 13.5 },
+
+  // Edit sheet
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.6)', justifyContent: 'center', padding: 18 },
+  modalBox: { backgroundColor: '#fff', borderRadius: 18, padding: 18 },
+  modalHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+  modalTitle: { fontSize: 16, fontWeight: '800', color: '#1a1a2e' },
+  fieldLbl: { fontSize: 11.5, fontWeight: '700', color: '#475569', marginBottom: 6 },
+  modalActions: { flexDirection: 'row', gap: 10, marginTop: 6 },
+  modalBtn: { flex: 1, paddingVertical: 13, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  modalBtnTxt: { color: '#fff', fontWeight: '800', fontSize: 13.5 },
 });

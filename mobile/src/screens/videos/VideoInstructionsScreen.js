@@ -10,6 +10,14 @@ import { useFocusEffect } from '@react-navigation/native';
 
 const { width } = Dimensions.get('window');
 
+const RED = '#e74c3c';
+const TEXT = '#1a1a2e';
+const MUTED = '#64748b';
+const BORDER = '#e2e8f0';
+const CARD_BG = '#ffffff';
+const PAGE_BG = '#f4f6f8';
+const CONTROLS_HIDE_MS = 3000;
+
 const VIDEOS = [
   { id: 1,  title: 'CPR Basics for Adults',        category: 'cpr',        duration: '3:45', videoUrl: require('../../../assets/videos/Adult.mp4'),     description: 'Learn the essential steps of performing CPR on adults in emergency situations.' },
   { id: 2,  title: 'CPR for Children',              category: 'cpr',        duration: '4:10', videoUrl: require('../../../assets/videos/chil.mp4'),      description: 'Step-by-step guide to performing CPR on children and infants safely and effectively.' },
@@ -24,12 +32,6 @@ const VIDEOS = [
   { id: 11, title: 'Heat Stroke Response',          category: 'heatstroke', duration: '3:05', videoUrl: require('../../../assets/videos/heatstroke.mp4'),description: 'Learn how to respond to heat stroke and prevent it from worsening.' },
 ];
 
-const CATEGORY_COLORS = {
-  cpr: '#e74c3c', choking: '#e74c3c', burns: '#f39c12',
-  bleeding: '#e74c3c', fractures: '#f39c12', seizures: '#f39c12',
-  heatstroke: '#e74c3c', stroke: '#e74c3c', poison: '#e74c3c',
-};
-
 const formatTime = (sec) => {
   if (!sec || isNaN(sec) || sec < 0) return '0:00';
   const m = Math.floor(sec / 60);
@@ -38,28 +40,24 @@ const formatTime = (sec) => {
 };
 
 // ── Progress Bar (scrubable) ──────────────────────────────────────────────────
-function ProgressBar({ progress, currentTime, duration, onSeek }) {
-  const barRef = useRef(null);
+function ProgressBar({ progress, onSeekRatio }) {
   const [barWidth, setBarWidth] = useState(1);
 
   const handlePress = (e) => {
     const x = e.nativeEvent.locationX;
-    const ratio = Math.max(0, Math.min(1, x / barWidth));
-    onSeek(ratio * duration);
+    onSeekRatio(Math.max(0, Math.min(1, x / barWidth)));
   };
 
   const pct = Math.min(Math.max((progress || 0) * 100, 0), 100);
 
   return (
     <TouchableOpacity
-      ref={barRef}
       activeOpacity={1}
       onPress={handlePress}
       onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
       style={pS.track}
       hitSlop={{ top: 12, bottom: 12 }}
     >
-      <View style={pS.buffered} />
       <View style={[pS.fill, { width: `${pct}%` }]} />
       <View style={[pS.thumb, { left: `${pct}%` }]} />
     </TouchableOpacity>
@@ -67,10 +65,9 @@ function ProgressBar({ progress, currentTime, duration, onSeek }) {
 }
 
 const pS = StyleSheet.create({
-  track:    { height: 3, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 2, position: 'relative', justifyContent: 'center' },
-  buffered: { position: 'absolute', left: 0, right: 0, height: '100%', backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 2 },
-  fill:     { position: 'absolute', left: 0, height: '100%', backgroundColor: '#e74c3c', borderRadius: 2 },
-  thumb:    { position: 'absolute', width: 13, height: 13, borderRadius: 7, backgroundColor: '#fff', marginLeft: -6, top: -5, elevation: 3 },
+  track: { height: 3, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 2, position: 'relative', justifyContent: 'center' },
+  fill:  { position: 'absolute', left: 0, height: '100%', backgroundColor: RED, borderRadius: 2 },
+  thumb: { position: 'absolute', width: 13, height: 13, borderRadius: 7, backgroundColor: '#fff', marginLeft: -6, top: -5, elevation: 3 },
 });
 
 // ── Video Player ──────────────────────────────────────────────────────────────
@@ -81,7 +78,10 @@ function VideoPlayer({ selectedVideo, onClose }) {
   const [isReady, setIsReady]                 = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [isEnded, setIsEnded]                 = useState(false);
-  const hideTimer = useRef(null);
+  const [interactionTick, setInteractionTick] = useState(0);
+
+  const timeRef = useRef(0);
+  const durationRef = useRef(0);
 
   const player = useVideoPlayer(selectedVideo.videoUrl, (p) => {
     p.loop = false;
@@ -91,10 +91,10 @@ function VideoPlayer({ selectedVideo, onClose }) {
 
   useEffect(() => {
     StatusBar.setBarStyle('light-content');
-    if (Platform.OS === 'android') StatusBar.setBackgroundColor('#000');
+    if (Platform.OS === 'android') StatusBar.setBackgroundColor(RED);
     return () => {
       StatusBar.setBarStyle('light-content');
-      if (Platform.OS === 'android') StatusBar.setBackgroundColor('#e74c3c');
+      if (Platform.OS === 'android') StatusBar.setBackgroundColor(RED);
     };
   }, []);
 
@@ -104,12 +104,23 @@ function VideoPlayer({ selectedVideo, onClose }) {
     }, [player])
   );
 
+  // Auto-hide controls 3s after they appear, only while playing.
+  useEffect(() => {
+    if (!controlsVisible || !isPlaying) return;
+    const t = setTimeout(() => setControlsVisible(false), CONTROLS_HIDE_MS);
+    return () => clearTimeout(t);
+  }, [controlsVisible, isPlaying, interactionTick]);
+
   const { status } = useEvent(player, 'statusChange', { status: player.status });
   useEffect(() => {
-    try {
-      setIsReady(status === 'readyToPlay');
-      if (player?.duration > 0) setDuration(player.duration);
-    } catch (_) {}
+    if (status === 'readyToPlay') {
+      setIsReady(true);
+      const d = player?.duration || 0;
+      if (d > 0) {
+        durationRef.current = d;
+        setDuration(d);
+      }
+    }
   }, [status]);
 
   const { isPlaying: eventPlaying } = useEvent(player, 'playingChange', { isPlaying: true });
@@ -117,39 +128,52 @@ function VideoPlayer({ selectedVideo, onClose }) {
 
   const { currentTime: eventTime } = useEvent(player, 'timeUpdate', { currentTime: 0, bufferedPosition: 0 });
   useEffect(() => {
-    if (eventTime !== undefined && eventTime >= 0) {
-      // Only re-render when the whole second changes → smoother, less jank
-      setCurrentTime((prev) => (Math.floor(prev) !== Math.floor(eventTime) ? eventTime : prev));
-      if (player?.duration > 0 && duration === 0) setDuration(player.duration);
-      if (player?.duration > 0 && eventTime >= player.duration - 0.5) {
-        setIsEnded(true);
-        setIsPlaying(false);
-      } else {
-        setIsEnded(false);
-      }
+    if (eventTime === undefined || eventTime < 0) return;
+    timeRef.current = eventTime;
+    setCurrentTime((prev) => (Math.floor(prev) !== Math.floor(eventTime) ? eventTime : prev));
+
+    const d = player?.duration || durationRef.current;
+    if (d > 0 && d !== durationRef.current) {
+      durationRef.current = d;
+      setDuration(d);
+    }
+    if (d > 0 && eventTime >= d - 0.5) {
+      setIsEnded(true);
+      setIsPlaying(false);
+    } else {
+      setIsEnded(false);
     }
   }, [eventTime]);
 
   const showControls = useCallback(() => {
     setControlsVisible(true);
-    if (hideTimer.current) clearTimeout(hideTimer.current);
-    hideTimer.current = setTimeout(() => setControlsVisible(false), 3000);
+    setInteractionTick((n) => n + 1);
   }, []);
+
+  const handleOverlayPress = useCallback(() => {
+    if (controlsVisible) {
+      setControlsVisible(false);
+    } else {
+      showControls();
+    }
+  }, [controlsVisible, showControls]);
 
   const togglePlayPause = useCallback(() => {
     if (!player) return;
     try { isPlaying ? player.pause() : player.play(); } catch (_) {}
     showControls();
-  }, [player, isPlaying]);
+  }, [player, isPlaying, showControls]);
 
-  // Fixed Scrub / Seek functionality for expo-video
-  const seekTo = useCallback((time) => {
+  const seekToSeconds = useCallback((time) => {
     if (!player) return;
+    const max = durationRef.current || Infinity;
+    const next = Math.max(0, Math.min(max, time));
     try {
-      player.currentTime = time;
-      setCurrentTime(time);
+      player.currentTime = next;
+      timeRef.current = next;
+      setCurrentTime(next);
     } catch (err) {
-      console.warn('SeekTo error:', err);
+      console.warn('Seek error:', err);
     }
     showControls();
   }, [player, showControls]);
@@ -157,22 +181,30 @@ function VideoPlayer({ selectedVideo, onClose }) {
   const handleReplay = useCallback(() => {
     try {
       player.currentTime = 0;
+      timeRef.current = 0;
       player.play();
       setIsEnded(false);
     } catch (_) {}
     showControls();
   }, [player, showControls]);
 
-  const handleClose = useCallback(() => {
-    try { player?.pause(); } catch (_) {}
-    onClose();
-  }, [player, onClose]);
+  const handleProgressSeek = useCallback((ratio) => {
+    seekToSeconds(ratio * durationRef.current);
+  }, [seekToSeconds]);
 
   const progress = duration > 0 ? Math.min(currentTime / duration, 1) : 0;
 
   return (
     <View style={vS.root}>
-      {/* ── VIDEO BOX ── */}
+      {/* ── TOP BAR (outside the video) ── */}
+      <View style={vS.topBar}>
+        <TouchableOpacity onPress={onClose} style={vS.backBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.8}>
+          <Ionicons name="chevron-back" size={24} color="#fff" />
+        </TouchableOpacity>
+        <Text style={vS.topTitle} numberOfLines={1}>{selectedVideo.title}</Text>
+      </View>
+
+      {/* ── VIDEO ── */}
       <View style={vS.videoBox}>
         <VideoView
           player={player}
@@ -182,43 +214,25 @@ function VideoPlayer({ selectedVideo, onClose }) {
           nativeControls={false}
         />
 
-        {/* Controls overlay */}
-        <TouchableOpacity activeOpacity={1} style={vS.overlay} onPress={showControls}>
+        <TouchableOpacity activeOpacity={1} style={vS.overlay} onPress={handleOverlayPress}>
           {controlsVisible && (
             <View style={vS.controlsWrap}>
-              {/* TOP BAR */}
-              <View style={vS.topBar}>
-                <TouchableOpacity onPress={handleClose} style={vS.backBtn} activeOpacity={0.8}>
-                  <Ionicons name="chevron-back" size={22} color="#fff" />
-                </TouchableOpacity>
-                <Text style={vS.topTitle} numberOfLines={1}>{selectedVideo.title}</Text>
-              </View>
+              <View />
 
-              {/* CENTER CONTROLS (play / pause only) */}
               <View style={vS.centerRow}>
                 <TouchableOpacity
                   onPress={isEnded ? handleReplay : togglePlayPause}
                   style={vS.playBtn}
                   activeOpacity={0.85}
                 >
-                  <Ionicons
-                    name={isEnded ? 'refresh' : isPlaying ? 'pause' : 'play'}
-                    size={28}        // smaller icon size
-                    color="#fff"       // keep same color
-                  />
+                  <Ionicons name={isEnded ? 'refresh' : isPlaying ? 'pause' : 'play'} size={28} color="#fff" />
                 </TouchableOpacity>
               </View>
 
-              {/* BOTTOM BAR */}
               <View style={vS.bottomBar}>
                 <Text style={vS.timeText}>{formatTime(currentTime)}</Text>
                 <View style={vS.progressWrap}>
-                  <ProgressBar
-                    progress={progress}
-                    currentTime={currentTime}
-                    duration={duration}
-                    onSeek={seekTo}
-                  />
+                  <ProgressBar progress={progress} onSeekRatio={handleProgressSeek} />
                 </View>
                 <Text style={vS.timeText}>{duration > 0 ? formatTime(duration) : selectedVideo.duration}</Text>
               </View>
@@ -233,19 +247,15 @@ function VideoPlayer({ selectedVideo, onClose }) {
         )}
       </View>
 
-      {/* ── VIDEO INFO ── */}
+      {/* ── INFO ── */}
       <ScrollView style={vS.infoScroll} showsVerticalScrollIndicator={false}>
         <View style={vS.infoBox}>
-          <View style={[vS.catBadge, { backgroundColor: (CATEGORY_COLORS[selectedVideo.category] || '#e74c3c') + '18' }]}>
-            <Text style={[vS.catBadgeText, { color: CATEGORY_COLORS[selectedVideo.category] || '#e74c3c' }]}>
-              {selectedVideo.category?.toUpperCase()}
-            </Text>
-          </View>
+          <Text style={vS.catText}>{selectedVideo.category?.toUpperCase()}</Text>
 
           <Text style={vS.infoTitle}>{selectedVideo.title}</Text>
 
           <View style={vS.durationRow}>
-            <Ionicons name="time-outline" size={15} color="#aaa" />
+            <Ionicons name="time-outline" size={15} color={MUTED} />
             <Text style={vS.durationText}>
               {formatTime(currentTime)} / {duration > 0 ? formatTime(duration) : selectedVideo.duration}
             </Text>
@@ -263,18 +273,27 @@ function VideoPlayer({ selectedVideo, onClose }) {
 
 // ── Player Styles ─────────────────────────────────────────────────────────────
 const vS = StyleSheet.create({
-  root:    { flex: 1, backgroundColor: '#0f0f0f' },
-  videoBox:{ width, backgroundColor: '#000', paddingTop: StatusBar.currentHeight || 0 },
-  video:   { width, height: width * 9 / 16 },
+  root:     { flex: 1, backgroundColor: '#ffffff' },
+
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: RED,
+    paddingHorizontal: 12,
+    paddingTop: (StatusBar.currentHeight || 24) + 10,
+    paddingBottom: 12,
+    gap: 12,
+  },
+  backBtn:  { width: 36, height: 36, justifyContent: 'center', alignItems: 'center' },
+  topTitle: { flex: 1, color: '#fff', fontSize: 16, fontWeight: '800' },
+
+  videoBox: { width, backgroundColor: '#000' },
+  video:    { width, height: width * 9 / 16 },
 
   overlay:      { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  controlsWrap: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'space-between' },
+  controlsWrap: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'space-between' },
 
-  topBar:  { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingTop: (StatusBar.currentHeight || 24) + 10, paddingBottom: 8, gap: 10 },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' },
-  topTitle:{ flex: 1, color: '#fff', fontSize: 14, fontWeight: '700' },
-
-  centerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28 },
+  centerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   playBtn:   { width: 54, height: 54, borderRadius: 27, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center' },
 
   bottomBar:    { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 12, gap: 8 },
@@ -284,16 +303,15 @@ const vS = StyleSheet.create({
   loadingOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)' },
   loadingText:    { color: '#fff', fontSize: 13, fontWeight: '600' },
 
-  infoScroll: { flex: 1, backgroundColor: '#fff' },
-  infoBox:    { padding: 16 },
-  catBadge:   { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, marginBottom: 10 },
-  catBadgeText:{ fontSize: 11, fontWeight: '800' },
-  infoTitle:  { fontSize: 18, fontWeight: '800', color: '#0f0f0f', marginBottom: 8, lineHeight: 24 },
-  durationRow:{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 14 },
-  durationText:{ fontSize: 13, color: '#aaa' },
-  divider:    { height: 1, backgroundColor: '#f0f0f0', marginBottom: 14 },
-  descLabel:   { fontSize: 12, fontWeight: '800', color: '#888', marginBottom: 6, letterSpacing: 0.5 },
-  descText:    { fontSize: 14, color: '#444', lineHeight: 21 },
+  infoScroll:   { flex: 1, backgroundColor: '#fff' },
+  infoBox:      { padding: 16 },
+  catText:      { fontSize: 11, fontWeight: '800', color: RED, letterSpacing: 0.8, marginBottom: 6 },
+  infoTitle:    { fontSize: 18, fontWeight: '800', color: TEXT, marginBottom: 8, lineHeight: 24 },
+  durationRow:  { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 14 },
+  durationText: { fontSize: 13, color: MUTED },
+  divider:      { height: 1, backgroundColor: '#f1f5f9', marginBottom: 14 },
+  descLabel:    { fontSize: 12, fontWeight: '800', color: RED, marginBottom: 6, letterSpacing: 0.5 },
+  descText:     { fontSize: 14, color: '#475569', lineHeight: 21 },
 });
 
 // ── Main Screen ───────────────────────────────────────────────────────────────
@@ -303,7 +321,7 @@ export default function VideoInstructionsScreen({ route, navigation }) {
   useEffect(() => {
     if (!selectedVideo) {
       StatusBar.setBarStyle('light-content');
-      if (Platform.OS === 'android') StatusBar.setBackgroundColor('#e74c3c');
+      if (Platform.OS === 'android') StatusBar.setBackgroundColor(RED);
     }
   }, [selectedVideo]);
 
@@ -323,63 +341,48 @@ export default function VideoInstructionsScreen({ route, navigation }) {
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
-        {/* ── HEADER ── */}
         <View style={styles.header}>
-          <View style={styles.headerIconBox}>
-            <Ionicons name="play-circle" size={24} color="#fff" />
-          </View>
-          <View style={{ flex: 1 }}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.headerBackBtn}>
+            <Ionicons name="chevron-back" size={24} color="#fff" />
+          </TouchableOpacity>
+          <View style={{ flex: 1, marginLeft: 10 }}>
             <Text style={styles.headerTitle}>First Aid Videos</Text>
             <Text style={styles.headerSub}>{VIDEOS.length} videos available</Text>
           </View>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.headerCloseBtn}>
-            <Ionicons name="close" size={22} color="#fff" />
-          </TouchableOpacity>
         </View>
 
-        {/* ── SECTION LABEL ── */}
         <View style={styles.sectionRow}>
-          <Text style={styles.sectionTitle}>📹 Learn First Aid with Videos</Text>
+          <Text style={styles.sectionTitle}>Learn first aid with videos</Text>
           <Text style={styles.sectionSub}>Tap any video to start watching</Text>
         </View>
 
-        {/* ── VIDEO LIST ── */}
-        {VIDEOS.map((video) => (
-          <TouchableOpacity
-            key={video.id}
-            style={styles.videoCard}
-            onPress={() => setSelectedVideo(video)}
-            activeOpacity={0.82}
-          >
-            <View style={[styles.thumbnail, { backgroundColor: CATEGORY_COLORS[video.category] || '#e74c3c' }]}>
-              <Ionicons name="play-circle" size={36} color="rgba(255,255,255,0.9)" />
-              <View style={styles.durationBadge}>
-                <Ionicons name="time-outline" size={10} color="#fff" />
-                <Text style={styles.durationText}>{video.duration}</Text>
-              </View>
-            </View>
+        <View style={styles.card}>
+          {VIDEOS.map((video, index) => (
+            <React.Fragment key={video.id}>
+              {index > 0 && <View style={styles.divider} />}
+              <TouchableOpacity
+                style={styles.row}
+                onPress={() => setSelectedVideo(video)}
+                activeOpacity={0.75}
+              >
+                <View style={styles.rowText}>
+                  <Text style={styles.catText}>{video.category.toUpperCase()}</Text>
+                  <Text style={styles.cardTitle} numberOfLines={2}>{video.title}</Text>
+                  <Text style={styles.cardDesc} numberOfLines={2}>{video.description}</Text>
+                  <View style={styles.durationRow}>
+                    <Ionicons name="time-outline" size={12} color={MUTED} />
+                    <Text style={styles.durationText}>{video.duration}</Text>
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color="#cbd5e1" />
+              </TouchableOpacity>
+            </React.Fragment>
+          ))}
+        </View>
 
-            <View style={styles.cardContent}>
-              <View style={[styles.catTag, { backgroundColor: (CATEGORY_COLORS[video.category] || '#e74c3c') + '18' }]}>
-                <Text style={[styles.catTagText, { color: CATEGORY_COLORS[video.category] || '#e74c3c' }]}>
-                  {video.category.toUpperCase()}
-                </Text>
-              </View>
-              <Text style={styles.cardTitle} numberOfLines={2}>{video.title}</Text>
-              <Text style={styles.cardDesc} numberOfLines={2}>{video.description}</Text>
-            </View>
-
-            <Ionicons name="chevron-forward" size={18} color="#ddd" />
-          </TouchableOpacity>
-        ))}
-
-        {/* ── TIP ── */}
         <View style={styles.tipCard}>
-          <View style={styles.tipIcon}>
-            <Ionicons name="bulb" size={20} color="#f39c12" />
-          </View>
           <Text style={styles.tipText}>
-            Watch these videos <Text style={{ fontWeight: '700', color: '#856404' }}>before an emergency</Text> so you'll be prepared when it matters most.
+            Watch these videos <Text style={styles.tipEmphasis}>before an emergency</Text> so you'll be prepared when it matters most.
           </Text>
         </View>
       </ScrollView>
@@ -389,51 +392,61 @@ export default function VideoInstructionsScreen({ route, navigation }) {
 
 // ── List Styles ───────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f6f8' },
-  list:      { paddingBottom: 8 },
+  container: { flex: 1, backgroundColor: PAGE_BG },
+  list:      { paddingBottom: 16 },
 
-  header:          { flexDirection: 'row', alignItems: 'center', backgroundColor: '#e74c3c', paddingHorizontal: 14, paddingVertical: 16, paddingTop: 73, paddingBottom: 10, gap: 12 },
-  headerIconBox:   { width: 48, height: 48, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.22)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.4)', justifyContent: 'center', alignItems: 'center' },
-  headerTitle:     { fontSize: 18, fontWeight: '900', color: '#fff' },
-  headerSub:       { fontSize: 11, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
-  headerCloseBtn:  { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: RED,
+    paddingHorizontal: 16,
+    paddingTop: 73,
+    paddingBottom: 14,
+  },
+  headerTitle:    { fontSize: 18, fontWeight: '900', color: '#fff' },
+  headerSub:      { fontSize: 11, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
+  headerBackBtn: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center' },
 
-  sectionRow:  { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 10 },
-  sectionTitle:{ fontSize: 16, fontWeight: '700', color: '#1a1a2e' },
-  sectionSub:  { fontSize: 12, color: '#aaa', marginTop: 3 },
+  sectionRow:   { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8 },
+  sectionTitle: { fontSize: 12, fontWeight: '800', color: RED, letterSpacing: 1, textTransform: 'uppercase' },
+  sectionSub:   { fontSize: 12, color: MUTED, marginTop: 4 },
 
-  videoCard: {
-    flexDirection: 'row', backgroundColor: '#fff',
-    borderRadius: 14, marginHorizontal: 16, marginBottom: 10,
-    elevation: 2, alignItems: 'center', overflow: 'hidden',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06, shadowRadius: 6,
+  card: {
+    backgroundColor: CARD_BG,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: BORDER,
+    marginHorizontal: 16,
+    paddingHorizontal: 12,
+    overflow: 'hidden',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  thumbnail: {
-    width: 100, height: 82,
-    justifyContent: 'center', alignItems: 'center', position: 'relative',
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
   },
-  durationBadge: {
-    position: 'absolute', bottom: 6, right: 6,
-    flexDirection: 'row', alignItems: 'center', gap: 3,
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5,
-  },
-  durationText: { color: '#fff', fontSize: 10, fontWeight: '600' },
-  cardContent:  { flex: 1, padding: 12, paddingRight: 6 },
-  catTag: {
-    alignSelf: 'flex-start', paddingHorizontal: 8,
-    paddingVertical: 3, borderRadius: 6, marginBottom: 5,
-  },
-  catTagText: { fontSize: 10, fontWeight: '800' },
-  cardTitle:  { fontSize: 13, fontWeight: '700', color: '#1a1a2e', marginBottom: 4, lineHeight: 18 },
-  cardDesc:   { fontSize: 11, color: '#999', lineHeight: 16 },
+  divider: { height: 1, backgroundColor: '#f1f5f9' },
+  rowText: { flex: 1, paddingRight: 8 },
+  catText: { fontSize: 10, fontWeight: '800', color: RED, letterSpacing: 0.8, marginBottom: 4 },
+  cardTitle: { fontSize: 14, fontWeight: '700', color: TEXT, marginBottom: 3, lineHeight: 19 },
+  cardDesc:  { fontSize: 12, color: MUTED, lineHeight: 17 },
+  durationRow:  { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
+  durationText: { fontSize: 11, color: MUTED },
 
   tipCard: {
-    flexDirection: 'row', alignItems: 'flex-start',
-    backgroundColor: '#fffbf0', margin: 16, borderRadius: 14,
-    padding: 16, gap: 12, borderLeftWidth: 4, borderLeftColor: '#f39c12',
+    backgroundColor: CARD_BG,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: BORDER,
+    marginHorizontal: 16,
+    marginTop: 16,
+    padding: 16,
   },
-  tipIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#fef9e7', justifyContent: 'center', alignItems: 'center' },
-  tipText: { flex: 1, fontSize: 13, color: '#856404', lineHeight: 20 },
+  tipText:     { fontSize: 13, color: MUTED, lineHeight: 20, textAlign: 'center' },
+  tipEmphasis: { fontWeight: '700', color: RED },
 });

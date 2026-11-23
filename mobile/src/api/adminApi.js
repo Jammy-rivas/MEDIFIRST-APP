@@ -99,6 +99,16 @@ export const getAllGuidesAdmin = async () => {
   return response.data;
 };
 
+export const createGuide = async (payload) => {
+  const response = await api.post('/first-aid', payload);
+  return response.data;
+};
+
+export const updateGuide = async (id, payload) => {
+  const response = await api.put(`/first-aid/${id}`, payload);
+  return response.data;
+};
+
 export const deleteGuide = async (id) => {
   const response = await api.delete(`/first-aid/${id}`);
   return response.data;

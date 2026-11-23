@@ -36,6 +36,7 @@ app.get('/health', (req, res) => {
   res.json({ success: true, status: 'healthy', timestamp: new Date().toISOString(), uptime: process.uptime() });
 });
 
+app.use('/api/call-logs', require('./routes/callLogRoutes'));
 app.use('/api/auth', authRoutes);
 app.use('/api/user', userRoutes);
 app.use('/api/first-aid', firstAidRoutes);

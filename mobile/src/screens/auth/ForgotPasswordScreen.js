@@ -83,14 +83,25 @@ export default function ForgotPasswordScreen({ navigation }) {
 
         {/* ══ HEADER ══ */}
         <View style={styles.header}>
-          <View style={styles.headerIcon}>
-            <Ionicons
-              name={step === 0 ? 'lock-closed' : step === 1 ? 'keypad' : step === 2 ? 'lock-open' : 'checkmark-circle'}
-              size={26} color="#fff"
-            />
+          <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%', marginBottom: 16 }}>
+            <TouchableOpacity
+              onPress={() => navigation.goBack()}
+              style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', marginRight: 10 }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="chevron-back" size={24} color="#fff" />
+            </TouchableOpacity>
+            <View style={styles.headerIcon}>
+              <Ionicons
+                name={step === 0 ? 'lock-closed' : step === 1 ? 'keypad' : step === 2 ? 'lock-open' : 'checkmark-circle'}
+                size={26} color="#fff"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.headerTitle}>{stepTitle}</Text>
+              <Text style={styles.headerSub}>{stepSub}</Text>
+            </View>
           </View>
-          <Text style={styles.headerTitle}>{stepTitle}</Text>
-          <Text style={styles.headerSub}>{stepSub}</Text>
 
           {/* Step dots */}
           <View style={styles.dotsRow}>
@@ -118,7 +129,7 @@ export default function ForgotPasswordScreen({ navigation }) {
                 <Ionicons name="mail-outline" size={19} color="#bbb" style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
-                  placeholder="your.email@gmail.com"
+                  placeholder="Enter Your Email Address"
                   placeholderTextColor="#bbb"
                   value={email}
                   onChangeText={(v) => { setEmail(v); setError(''); }}
