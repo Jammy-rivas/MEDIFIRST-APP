@@ -319,7 +319,8 @@ export default function GuideDetailScreen({ navigation, route }) {
 
   const guideKey = guideId || localGuide?._id;
   const isCpr = guide?.hasCprModes === true;
-  const linkedVideo = (isCpr && cprMode) ? (CPR_VIDEO_MAP[cprMode] || null) : (GUIDE_VIDEO_MAP[guideKey] || null);
+  const fallbackVideoKey = `local_${guide?.category?.toLowerCase()}`;
+  const linkedVideo = (isCpr && cprMode) ? (CPR_VIDEO_MAP[cprMode] || null) : (GUIDE_VIDEO_MAP[guideKey] || GUIDE_VIDEO_MAP[fallbackVideoKey] || { videoUrl: require('../../../assets/videos/cpr.mp4'), title: guide?.title ? `Video: ${guide.title}` : 'First Aid Demonstration', duration: '2:30', category: guide?.category || 'general' });
 
   useEffect(() => {
     if (!localGuide) fetchGuide();
@@ -337,7 +338,19 @@ export default function GuideDetailScreen({ navigation, route }) {
   const fetchGuide = async () => {
     try {
       const data = await getGuideById(guideId);
-      if (data?.guide) setGuide(data.guide);
+      if (data?.guide) {
+        const srvGuide = data.guide;
+        const local = LOCAL_GUIDES.find(
+          (g) => g._id === guideId || g.title?.toLowerCase() === srvGuide.title?.toLowerCase() || g.category?.toLowerCase() === srvGuide.category?.toLowerCase()
+        );
+        if (local && srvGuide.steps) {
+          srvGuide.steps = srvGuide.steps.map((st, idx) => ({
+            ...st,
+            image: st.image || local.steps?.[idx]?.image || null,
+          }));
+        }
+        setGuide(srvGuide);
+      }
     } catch (_) {
       const local = LOCAL_GUIDES.find(
         (g) => g._id === guideId || g.title?.toLowerCase() === route.params?.title?.toLowerCase()
@@ -558,8 +571,8 @@ const modalStyles = StyleSheet.create({
 const cprStyles = StyleSheet.create({
   container: { padding: 16 },
   promptBlock: { marginBottom: 16 },
-  promptTitle: { fontSize: 20, fontWeight: '800', color: INK_DARK },
-  promptSub: { fontSize: 13, color: INK_MUTED, marginTop: 4, lineHeight: 19 },
+  promptTitle: { fontSize: 18, fontWeight: '900', color: INK_DARK, letterSpacing: 0.2 },
+  promptSub: { fontSize: 13, color: INK_MUTED, fontWeight: '500', marginTop: 4, lineHeight: 18 },
 
   modeCard: {
     backgroundColor: CARD_BG,

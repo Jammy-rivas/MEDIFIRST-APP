@@ -209,13 +209,15 @@ export default function NotificationsScreen() {
 
 const Header = ({ navigation }) => (
   <View style={s.header}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
       <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginRight: 12 }} hitSlop={8}>
         <Ionicons name="chevron-back" size={24} color="#fff" />
       </TouchableOpacity>
-      <Text style={s.welcomeTitle}>Notifications</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={s.welcomeTitle}>Notifications</Text>
+        <Text style={s.welcomeSub}>Notification Appear Here</Text>
+      </View>
     </View>
-    <Text style={s.welcomeSub}>Receive Notification Alerts</Text>
   </View>
 );
 

@@ -34,19 +34,15 @@ import {
   getUserChatKey,
 } from './chatStorage';
 
-// ============================================
 // GROQ CONFIGURATION
-// ============================================
 
-const GROQ_API_KEY = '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';
+const GROQ_API_KEY = '';
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
 const MODEL = 'openai/gpt-oss-120b';
 
-// ============================================
 // QUICK QUESTIONS
-// ============================================
 
 const QUICK_QUESTIONS = [
   'How to do CPR?',
@@ -1398,7 +1394,9 @@ const styles = StyleSheet.create({
   headerTitle: {
     color: '#fff',
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '900',
+    color: '#0f172a',
+    letterSpacing: 0.2,
     flex: 1,
     textAlign: 'center',
   },
@@ -1639,7 +1637,9 @@ const styles = StyleSheet.create({
 
   sidebarTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '900',
+    color: '#0f172a',
+    letterSpacing: 0.2,
     color: '#222',
   },
 

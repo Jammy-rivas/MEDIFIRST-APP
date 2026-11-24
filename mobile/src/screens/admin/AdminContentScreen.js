@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   View,
   Text,
+  FlatList,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
@@ -32,12 +33,13 @@ import { LOCAL_GUIDES } from '../firstAid/GuidesListScreen';
 // Testing on a phone with your computer: use http://YOUR_IP:5000/api instead.
 const API_BASE = 'https://medifirst-production.up.railway.app/api';
 
-// ── Categories ───────────────────────────────────────────────────────────────
+const RED = '#e74c3c';
+const ADMIN_HEADER = '#0f172a';
+const BORDER = '#e2e8f0';
+const TEXT = '#2e261a';
+const MUTED = '#7a7a7a';
 
-const DEFAULT_CATEGORIES = [
-  'cpr', 'choking', 'burns', 'bleeding', 'fractures', 'heatstroke',
-  'poisoning', 'seizures', 'stroke', 'allergic-reaction', 'general',
-];
+// ── Categories ───────────────────────────────────────────────────────────────
 
 const CATEGORY_LABELS = {
   cpr: 'CPR',
@@ -51,6 +53,20 @@ const CATEGORY_LABELS = {
   stroke: 'Stroke',
   'allergic-reaction': 'Allergy',
   general: 'General',
+};
+
+const CATEGORY_ICONS = {
+  cpr: 'heart',
+  choking: 'warning',
+  burns: 'flame',
+  bleeding: 'bandage',
+  fractures: 'body',
+  heatstroke: 'thermometer',
+  poisoning: 'skull',
+  seizures: 'pulse',
+  stroke: 'medkit',
+  'allergic-reaction': 'alert-circle',
+  general: 'medkit',
 };
 
 // Maps older names to the IDs used everywhere else.
@@ -67,7 +83,7 @@ const slugCategory = (v = '') =>
 
 const labelFor = (id) =>
   CATEGORY_LABELS[id] ||
-  id.replace(/[-_]/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+  String(id || '').replace(/[-_]/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -106,7 +122,7 @@ const uploadImage = async (uri) => {
   return data.url;
 };
 
-// Returns a URL: keeps existing URLs, uploads phone photos, and returns '' when empty.
+// Keeps existing URLs, uploads phone photos, and returns '' when empty.
 const resolveImage = async (uri) => {
   if (!uri) return '';
   if (isRemoteUrl(uri)) return uri;
@@ -119,18 +135,11 @@ const getSteps = (guide) =>
 
 const SEVERITY_LEVELS = ['critical', 'high', 'medium', 'low'];
 
-const SEVERITY_COLORS = {
-  critical: '#e74c3c',
-  high: '#e67e22',
-  medium: '#f39c12',
-  low: '#27ae60',
-};
-
 const SEVERITY_CONFIG = {
-  critical: { bg: '#fee2e2', border: '#fca5a5', text: '#dc2626' },
-  high: { bg: '#ffedd5', border: '#fdba74', text: '#ea580c' },
-  medium: { bg: '#fef3c7', border: '#fcd34d', text: '#d97706' },
-  low: { bg: '#dcfce7', border: '#86efac', text: '#16a34a' },
+  critical: { text: '#dc2626' },
+  high: { text: '#ea580c' },
+  medium: { text: '#d97706' },
+  low: { text: '#16a34a' },
 };
 
 const EMPTY_STEP = { stepNumber: 1, title: '', description: '', image: '' };
@@ -147,7 +156,7 @@ export default function AdminContentScreen({ navigation, route }) {
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
-  const [selectedCat, setSelectedCat] = useState('all');
+  const [searchFocused, setSearchFocused] = useState(false);
 
   // Add / edit modal
   const [modalVisible, setModalVisible] = useState(false);
@@ -158,26 +167,15 @@ export default function AdminContentScreen({ navigation, route }) {
   // Form fields
   const [formTitle, setFormTitle] = useState('');
   const [formCategory, setFormCategory] = useState('');
-  const [formCustomCategory, setFormCustomCategory] = useState('');
-  const [formCover, setFormCover] = useState('');
+  const [catInputOpen, setCatInputOpen] = useState(false);
+  const [catInput, setCatInput] = useState('');
   const [formSeverity, setFormSeverity] = useState('medium');
-  const [formDescription, setFormDescription] = useState('');
   const [formSteps, setFormSteps] = useState([{ ...EMPTY_STEP }]);
   const [formOffline, setFormOffline] = useState(true);
 
   // Preview modal
   const [previewGuide, setPreviewGuide] = useState(null);
   const [previewVisible, setPreviewVisible] = useState(false);
-
-  // Categories: the defaults plus any category already used by a guide.
-  const categoryOptions = useMemo(() => {
-    const set = new Set(DEFAULT_CATEGORIES);
-    guides.forEach((g) => {
-      const c = normalizeCategory(g.category);
-      if (c) set.add(c);
-    });
-    return Array.from(set).sort((a, b) => labelFor(a).localeCompare(labelFor(b)));
-  }, [guides]);
 
   const fetchGuides = useCallback(async () => {
     try {
@@ -209,6 +207,21 @@ export default function AdminContentScreen({ navigation, route }) {
     else navigation.navigate('AdminHome');
   };
 
+  // ── Category input ────────────────────────────────────────────────────────
+
+  const saveCategoryInput = () => {
+    const slug = slugCategory(catInput);
+    if (!slug) return Alert.alert('Missing Field', 'Type a category name.');
+    setFormCategory(slug);
+    setCatInput('');
+    setCatInputOpen(false);
+  };
+
+  const cancelCategoryInput = () => {
+    setCatInput('');
+    setCatInputOpen(false);
+  };
+
   // ── Open modals ───────────────────────────────────────────────────────────
 
   const openAddModal = () => {
@@ -216,24 +229,25 @@ export default function AdminContentScreen({ navigation, route }) {
     setEditId(null);
     setFormTitle('');
     setFormCategory('');
-    setFormCustomCategory('');
-    setFormCover('');
+    setCatInputOpen(false);
+    setCatInput('');
     setFormSeverity('medium');
-    setFormDescription('');
     setFormSteps([{ ...EMPTY_STEP }]);
     setFormOffline(true);
     setModalVisible(true);
   };
 
   const openEditModal = (guide) => {
+    if (isBuiltIn(guide._id)) {
+      return Alert.alert('Built-in Guide', 'This guide is part of the app and cannot be edited here.');
+    }
     setIsEditing(true);
     setEditId(guide._id);
     setFormTitle(guide.title || '');
     setFormCategory(normalizeCategory(guide.category));
-    setFormCustomCategory('');
-    setFormCover(guide.imageUrl || '');
+    setCatInputOpen(false);
+    setCatInput('');
     setFormSeverity(guide.severity || 'medium');
-    setFormDescription(guide.description || '');
 
     const source = getSteps(guide);
     setFormSteps(
@@ -252,29 +266,16 @@ export default function AdminContentScreen({ navigation, route }) {
 
   // ── Images ────────────────────────────────────────────────────────────────
 
-  const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 0.8,
-    });
-    if (!result.canceled && result.assets?.length) return result.assets[0].uri;
-    return null;
-  };
-
-  const pickCoverImage = async () => {
-    try {
-      const uri = await pickImage();
-      if (uri) setFormCover(uri);
-    } catch {
-      Alert.alert('Error', 'Failed to pick image from library.');
-    }
-  };
-
   const pickStepImage = async (index) => {
     try {
-      const uri = await pickImage();
-      if (uri) updateStepField(index, 'image', uri);
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        quality: 0.8,
+      });
+      if (!result.canceled && result.assets?.length) {
+        updateStepField(index, 'image', result.assets[0].uri);
+      }
     } catch {
       Alert.alert('Error', 'Failed to pick image from library.');
     }
@@ -312,22 +313,13 @@ export default function AdminContentScreen({ navigation, route }) {
 
   const handleSave = async () => {
     const title = formTitle.trim();
-    const category = slugCategory(formCustomCategory) || formCategory;
+    const category = formCategory;
 
     if (!title) {
       return Alert.alert('Missing Field', 'Please enter a guide title.');
     }
     if (!category) {
-      return Alert.alert('Missing Field', 'Please choose a category or type a new one.');
-    }
-    if (!formDescription.trim()) {
-      return Alert.alert('Missing Field', 'Please enter an overview.');
-    }
-    if (isEditing && isBuiltIn(editId)) {
-      return Alert.alert(
-        'Built-in Guide',
-        'This guide is part of the app, not the server, so it cannot be edited here.'
-      );
+      return Alert.alert('Missing Field', 'Please add a category.');
     }
 
     const cleanedSteps = formSteps.filter(
@@ -340,9 +332,7 @@ export default function AdminContentScreen({ navigation, route }) {
     try {
       setSaving(true);
 
-      // Upload the cover and each step photo first, then save the guide with their URLs.
-      const coverUrl = await resolveImage(formCover);
-
+      // Upload each step photo first, then save the guide with their URLs.
       const steps = [];
       for (let i = 0; i < cleanedSteps.length; i++) {
         const st = cleanedSteps[i];
@@ -355,22 +345,24 @@ export default function AdminContentScreen({ navigation, route }) {
         });
       }
 
+      // The guide's short description is the first step's description (or the title).
+      const description = steps.map((st) => st.description).find((d) => d) || title;
+
       const payload = {
         title,
         category,
-        imageUrl: coverUrl,
         severity: formSeverity,
-        description: formDescription.trim(),
+        description,
         steps,
         isOfflineAvailable: formOffline,
       };
 
       if (isEditing) {
         await updateGuide(editId, payload);
-        Alert.alert('Saved', `"${title}" was updated on the server.`);
+        Alert.alert('Saved', `"${title}" was updated.`);
       } else {
         await createGuide(payload);
-        Alert.alert('Published', `"${title}" was published on the server.`);
+        Alert.alert('Published', `"${title}" was published.`);
       }
 
       setModalVisible(false);
@@ -414,190 +406,147 @@ export default function AdminContentScreen({ navigation, route }) {
     ]);
   };
 
-  // ── Preview ───────────────────────────────────────────────────────────────
-
-  const openPreview = (guide) => {
-    setPreviewGuide(guide);
-    setPreviewVisible(true);
-  };
-
   // ── Filtering ─────────────────────────────────────────────────────────────
 
-  const filteredGuides = guides
-    .filter((g) => {
-      const q = search.trim().toLowerCase();
-      const cat = normalizeCategory(g.category);
-      const matchesSearch =
-        !q ||
-        (g.title || '').toLowerCase().includes(q) ||
-        (g.description || '').toLowerCase().includes(q) ||
-        cat.includes(q);
-      const matchesCat = selectedCat === 'all' || cat === selectedCat;
-      return matchesSearch && matchesCat;
-    })
-    .sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+  const filteredGuides = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return guides
+      .filter((g) => {
+        if (!q) return true;
+        const cat = normalizeCategory(g.category);
+        return (
+          (g.title || '').toLowerCase().includes(q) ||
+          (g.description || '').toLowerCase().includes(q) ||
+          cat.includes(q)
+        );
+      })
+      .sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+  }, [guides, search]);
+
+  // ── Card ──────────────────────────────────────────────────────────────────
+
+  const renderGuide = ({ item }) => {
+    const iconName = CATEGORY_ICONS[normalizeCategory(item.category)] || 'medical';
+    const builtIn = isBuiltIn(item._id);
+
+    return (
+      <TouchableOpacity
+        style={s.card}
+        onPress={() => {
+          setPreviewGuide(item);
+          setPreviewVisible(true);
+        }}
+        activeOpacity={0.75}
+      >
+        <View style={s.cardRow}>
+          <View style={s.guideIconWrap}>
+            <Ionicons name={iconName} size={22} color={RED} />
+          </View>
+          <View style={s.cardBody}>
+            <View style={s.cardHeader}>
+              <Text style={s.cardTitle} numberOfLines={2}>{item.title}</Text>
+              <Text style={s.severityText}>{(item.severity || 'info').toUpperCase()}</Text>
+            </View>
+            <Text style={s.cardDesc} numberOfLines={2}>{item.description}</Text>
+            <View style={s.cardFooter}>
+              <Text style={s.stepsText}>{labelFor(normalizeCategory(item.category))}</Text>
+              {builtIn && (
+                <View style={s.builtInTag}>
+                  <Text style={s.builtInTagTxt}>APP</Text>
+                </View>
+              )}
+            </View>
+
+            <View style={s.actionRow}>
+              <TouchableOpacity onPress={() => openEditModal(item)} activeOpacity={0.6}>
+                <Text style={[s.actionTxt, builtIn && s.actionTxtDisabled]}>Edit</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => handleDelete(item)} activeOpacity={0.6}>
+                <Text style={[s.actionTxt, builtIn && s.actionTxtDisabled]}>Delete</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <View style={s.root}>
-      {/* ── HEADER ── */}
-      <SafeAreaView style={s.safeHeader} edges={['top']}>
-        <StatusBar barStyle="light-content" backgroundColor="#0f172a" />
+    <View style={s.container}>
+      <StatusBar barStyle="light-content" backgroundColor={ADMIN_HEADER} translucent={false} />
+
+      {/* ══ HEADER (title on the left, next to the back arrow) ══ */}
+      <SafeAreaView style={s.appHeader} edges={['top']}>
         {Platform.OS === 'android' && <View style={{ height: StatusBar.currentHeight || 0 }} />}
-        <View style={s.headerBar}>
-          <TouchableOpacity onPress={goBack} style={s.headerBtn} activeOpacity={0.8}>
+        <View style={s.hdrInner}>
+          <TouchableOpacity onPress={goBack} style={s.backBtn} hitSlop={10} activeOpacity={0.8}>
             <Ionicons name="chevron-back" size={20} color="#fff" />
           </TouchableOpacity>
-          <View style={{ flex: 1, paddingHorizontal: 10 }}>
-            <Text style={s.headerTitle}>First-Aid Management</Text>
-            <Text style={s.headerSub}>{guides.length} guides</Text>
-          </View>
-          <TouchableOpacity onPress={openAddModal} style={s.addHeaderBtn} activeOpacity={0.85}>
-            <Ionicons name="add" size={18} color="#fff" />
-            <Text style={s.addHeaderBtnTxt}>Add</Text>
-          </TouchableOpacity>
+          <Text style={s.hdrTitle}>First Aid Guides</Text>
         </View>
       </SafeAreaView>
 
-      {/* ── SEARCH & CATEGORY FILTER ── */}
-      <View style={s.filterContainer}>
-        <View style={s.searchBox}>
-          <Ionicons name="search" size={17} color="#94a3b8" />
+      {/* ══ ADD + SEARCH + CATEGORY TEXT ══ */}
+      <View style={s.topSection}>
+        <View style={s.addRow}>
+          <TouchableOpacity onPress={openAddModal} activeOpacity={0.7}>
+            <Text style={s.addTxt}>+ Add</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={[s.searchBar, searchFocused && s.searchBarFocused]}>
+          <Ionicons name="search" size={16} color="#999" />
           <TextInput
             style={s.searchInput}
-            placeholder="Search guides by title or keyword..."
-            placeholderTextColor="#94a3b8"
+            placeholder="Search guides"
+            placeholderTextColor="#999"
             value={search}
             onChangeText={setSearch}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
           />
           {search.length > 0 && (
             <TouchableOpacity onPress={() => setSearch('')}>
-              <Ionicons name="close-circle" size={16} color="#94a3b8" />
+              <Ionicons name="close-circle" size={16} color="#999" />
             </TouchableOpacity>
           )}
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.catScroll}>
-          {['all', ...categoryOptions].map((id) => {
-            const active = selectedCat === id;
-            return (
-              <TouchableOpacity
-                key={id}
-                style={[s.catChip, active && s.catChipActive]}
-                onPress={() => setSelectedCat(id)}
-                activeOpacity={0.8}
-              >
-                <Text style={[s.catChipTxt, active && s.catChipTxtActive]}>
-                  {id === 'all' ? 'ALL' : labelFor(id).toUpperCase()}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+        <Text style={s.allCatTxt}>All Categories</Text>
       </View>
 
-      {/* ── GUIDE LIST ── */}
+      {/* ══ LIST ══ */}
       {loading ? (
-        <View style={s.center}>
-          <ActivityIndicator size="large" color="#e74c3c" />
-          <Text style={s.loadingTxt}>Loading First Aid Guides...</Text>
+        <View style={s.loadingBox}>
+          <ActivityIndicator size="large" color={RED} />
+          <Text style={s.loadingText}>Loading First Aid Guides...</Text>
         </View>
       ) : (
-        <ScrollView
-          contentContainerStyle={s.listContainer}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#e74c3c" />}
-        >
-          <View style={s.listMetaRow}>
-            <Text style={s.listMetaTxt}>
-              Showing {filteredGuides.length} of {guides.length} guides
-            </Text>
-            <Text style={s.listMetaTip}>Tap a card to preview</Text>
-          </View>
-
-          {filteredGuides.length === 0 ? (
+        <FlatList
+          data={filteredGuides}
+          keyExtractor={(item, idx) => String(item._id || idx)}
+          renderItem={renderGuide}
+          contentContainerStyle={s.listContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={RED} />}
+          ListEmptyComponent={
             <View style={s.emptyBox}>
-              <Ionicons name="book-outline" size={44} color="#cbd5e1" />
+              <Ionicons name="search-outline" size={42} color="#ccc" />
               <Text style={s.emptyTitle}>No Guides Found</Text>
               <Text style={s.emptySub}>
-                {search.trim() ? `No results matching "${search}"` : 'No first aid guides in this category yet.'}
+                {search.trim() ? `No results matching "${search}"` : 'Tap + Add to create a guide.'}
               </Text>
-              <TouchableOpacity style={s.emptyAddBtn} onPress={openAddModal} activeOpacity={0.85}>
-                <Ionicons name="add" size={18} color="#fff" />
-                <Text style={s.emptyAddTxt}>Create New Guide</Text>
-              </TouchableOpacity>
             </View>
-          ) : (
-            filteredGuides.map((guide, idx) => {
-              const sevColor = SEVERITY_COLORS[guide.severity] || '#f39c12';
-              const stepCount = getSteps(guide).length;
-
-              return (
-                <TouchableOpacity
-                  key={guide._id || idx}
-                  style={s.card}
-                  onPress={() => openPreview(guide)}
-                  activeOpacity={0.75}
-                >
-                  <View style={[s.severityBar, { backgroundColor: sevColor }]} />
-                  <View style={s.cardContent}>
-                    <View style={s.cardHeader}>
-                      {guide.imageUrl && isRemoteUrl(guide.imageUrl) ? (
-                        <Image source={{ uri: guide.imageUrl }} style={s.cardThumb} />
-                      ) : (
-                        <View style={s.cardIconDot}>
-                          <Ionicons name="medkit-outline" size={16} color="#475569" />
-                        </View>
-                      )}
-                      <Text style={s.cardTitle} numberOfLines={2}>{guide.title}</Text>
-                      <View style={[s.badge, { backgroundColor: sevColor }]}>
-                        <Text style={s.badgeText}>{guide.severity?.toUpperCase() || 'INFO'}</Text>
-                      </View>
-                    </View>
-
-                    {guide.description ? (
-                      <Text style={s.cardDesc} numberOfLines={2}>{guide.description}</Text>
-                    ) : null}
-
-                    <View style={s.cardFooter}>
-                      <View style={s.stepsChip}>
-                        <Ionicons name="list" size={11} color="#666" />
-                        <Text style={s.stepsText}>
-                          {labelFor(normalizeCategory(guide.category))} · {stepCount} steps
-                        </Text>
-                      </View>
-
-                      <View style={s.cardActions}>
-                        {isBuiltIn(guide._id) && (
-                          <View style={s.builtInTag}>
-                            <Text style={s.builtInTagTxt}>APP</Text>
-                          </View>
-                        )}
-                        <TouchableOpacity style={s.actionBtn} onPress={() => openEditModal(guide)} activeOpacity={0.7}>
-                          <Ionicons name="pencil-outline" size={14} color="#059669" />
-                          <Text style={[s.actionBtnTxt, { color: '#059669' }]}>Edit</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[s.actionBtn, s.deleteBtn]}
-                          onPress={() => handleDelete(guide)}
-                          activeOpacity={0.7}
-                        >
-                          <Ionicons name="trash-outline" size={14} color="#ef4444" />
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              );
-            })
-          )}
-        </ScrollView>
+          }
+        />
       )}
 
-      {/* ── ADD / EDIT MODAL ── */}
+      {/* ══ ADD / EDIT MODAL ══ */}
       <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setModalVisible(false)}>
         <SafeAreaView style={s.modalRoot}>
-          <StatusBar barStyle="light-content" backgroundColor="#0f172a" />
+          <StatusBar barStyle="light-content" backgroundColor={ADMIN_HEADER} />
           <View style={s.modalHeader}>
             <Text style={s.modalHeaderTitle}>{isEditing ? 'Edit First-Aid Guide' : 'Add New First-Aid Guide'}</Text>
             <TouchableOpacity onPress={() => setModalVisible(false)} style={s.modalCloseBtn}>
@@ -607,90 +556,72 @@ export default function AdminContentScreen({ navigation, route }) {
 
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
             <ScrollView contentContainerStyle={s.modalForm} keyboardShouldPersistTaps="handled">
-              {/* Title */}
               <Text style={s.formLabel}>Guide Title</Text>
               <TextInput style={s.formInput} value={formTitle} onChangeText={setFormTitle} />
 
-              {/* Category: choose an existing one, or type a new one */}
-              <Text style={s.formLabel}>Category</Text>
-              <View style={s.chipWrap}>
-                {categoryOptions.map((id) => {
-                  const on = !formCustomCategory.trim() && formCategory === id;
-                  return (
-                    <TouchableOpacity
-                      key={id}
-                      style={[s.chip, on && s.chipOn]}
-                      onPress={() => {
-                        setFormCategory(id);
-                        setFormCustomCategory('');
-                      }}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={[s.chipTxt, on && s.chipTxtOn]}>{labelFor(id)}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
+              {/* Category: "+ Add category" text, then the name box with Cancel and OK */}
+              <View style={s.catHeaderRow}>
+                <Text style={s.formLabel}>Category</Text>
+                {!catInputOpen && (
+                  <TouchableOpacity onPress={() => setCatInputOpen(true)} activeOpacity={0.7}>
+                    <Text style={s.addCatTxt}>+ Add category</Text>
+                  </TouchableOpacity>
+                )}
               </View>
-              <TextInput
-                style={s.formInput}
-                value={formCustomCategory}
-                onChangeText={setFormCustomCategory}
-                autoCapitalize="none"
-              />
-              {formCustomCategory.trim() ? (
-                <Text style={s.infoNote}>New category: {slugCategory(formCustomCategory)}</Text>
+
+              {formCategory ? (
+                <View style={s.selectedCatBox}>
+                  <Text style={s.selectedCatTxt}>{labelFor(formCategory)}</Text>
+                  <TouchableOpacity onPress={() => setFormCategory('')} hitSlop={10}>
+                    <Ionicons name="close-circle" size={16} color={MUTED} />
+                  </TouchableOpacity>
+                </View>
               ) : null}
 
-              {/* Cover image */}
-              <Text style={s.formLabel}>Cover Image</Text>
-              <View style={s.imageRow}>
-                {formCover ? (
-                  <View style={s.thumbWrap}>
-                    <Image source={{ uri: formCover }} style={s.thumb} />
-                    <TouchableOpacity onPress={() => setFormCover('')} style={s.thumbRemove}>
-                      <Ionicons name="close" size={12} color="#fff" />
+              {catInputOpen && (
+                <View>
+                  <TextInput
+                    style={s.formInput}
+                    placeholder="Add category name"
+                    placeholderTextColor="#94a3b8"
+                    value={catInput}
+                    onChangeText={setCatInput}
+                    autoCapitalize="none"
+                    autoFocus
+                  />
+                  <View style={s.catButtonRow}>
+                    <TouchableOpacity style={s.catCancelBtn} onPress={cancelCategoryInput} activeOpacity={0.8}>
+                      <Text style={s.catCancelTxt}>Cancel</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.catOkBtn} onPress={saveCategoryInput} activeOpacity={0.85}>
+                      <Text style={s.catOkTxt}>OK</Text>
                     </TouchableOpacity>
                   </View>
-                ) : null}
-                <TouchableOpacity style={s.imagePickBtn} onPress={pickCoverImage} activeOpacity={0.8}>
-                  <Ionicons name="image-outline" size={18} color="#fff" />
-                  <Text style={s.imagePickTxt}>{formCover ? 'Change Cover' : 'Add Cover'}</Text>
-                </TouchableOpacity>
-              </View>
+                </View>
+              )}
 
-              {/* Severity */}
+              {/* Severity: plain buttons, no color */}
               <Text style={s.formLabel}>Severity Level</Text>
               <View style={s.segmentedRow}>
                 {SEVERITY_LEVELS.map((sev) => {
                   const sel = formSeverity === sev;
-                  const c = SEVERITY_CONFIG[sev];
                   return (
                     <TouchableOpacity
                       key={sev}
-                      style={[s.segBtn, sel && { backgroundColor: c.bg, borderColor: c.border }]}
+                      style={s.segBtn}
                       onPress={() => setFormSeverity(sev)}
                       activeOpacity={0.8}
                     >
-                      <Text style={[s.segBtnTxt, sel && { color: c.text, fontWeight: '800' }]}>{sev.toUpperCase()}</Text>
+                      <Text style={[s.segBtnTxt, sel && s.segBtnTxtSel]}>{sev.toUpperCase()}</Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
 
-              {/* Overview (no placeholder text) */}
-              <Text style={s.formLabel}>Overview / Description</Text>
-              <TextInput
-                style={[s.formInput, s.textArea]}
-                value={formDescription}
-                onChangeText={setFormDescription}
-                multiline
-              />
-
-              {/* Offline */}
               <View style={s.switchRow}>
                 <View style={{ flex: 1, marginRight: 10 }}>
                   <Text style={s.switchTitle}>Offline Available</Text>
-                  <Text style={s.switchSub}>Save in device cache for emergencies without internet</Text>
+                  <Text style={s.switchSub}>Save on the phone for use without internet</Text>
                 </View>
                 <Switch
                   value={formOffline}
@@ -700,12 +631,11 @@ export default function AdminContentScreen({ navigation, route }) {
                 />
               </View>
 
-              {/* Steps: each step can have its own image */}
+              {/* Steps header: "+ Add step" as plain red text, like "+ Add category" */}
               <View style={s.stepsHeaderRow}>
                 <Text style={s.formLabel}>Steps</Text>
-                <TouchableOpacity onPress={addStepRow} style={s.addStepBtn} activeOpacity={0.8}>
-                  <Ionicons name="add-circle" size={16} color="#e74c3c" />
-                  <Text style={s.addStepTxt}>Add Step</Text>
+                <TouchableOpacity onPress={addStepRow} activeOpacity={0.7}>
+                  <Text style={s.addStepTxt}>+ Add step</Text>
                 </TouchableOpacity>
               </View>
 
@@ -718,7 +648,7 @@ export default function AdminContentScreen({ navigation, route }) {
                     <Text style={s.stepCardTitle}>Step {idx + 1}</Text>
                     {formSteps.length > 1 && (
                       <TouchableOpacity onPress={() => removeStepRow(idx)} style={s.stepRemoveBtn}>
-                        <Ionicons name="trash-outline" size={16} color="#e74c3c" />
+                        <Ionicons name="trash-outline" size={16} color={RED} />
                       </TouchableOpacity>
                     )}
                   </View>
@@ -732,6 +662,8 @@ export default function AdminContentScreen({ navigation, route }) {
                   />
                   <TextInput
                     style={[s.formInput, s.textArea, { marginBottom: 6 }]}
+                    placeholder="Description"
+                    placeholderTextColor="#94a3b8"
                     value={step.description}
                     onChangeText={(v) => updateStepField(idx, 'description', v)}
                     multiline
@@ -778,10 +710,10 @@ export default function AdminContentScreen({ navigation, route }) {
         </SafeAreaView>
       </Modal>
 
-      {/* ── PREVIEW MODAL ── */}
+      {/* ══ PREVIEW MODAL ══ */}
       <Modal visible={previewVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setPreviewVisible(false)}>
         <SafeAreaView style={s.modalRoot}>
-          <StatusBar barStyle="light-content" backgroundColor="#0f172a" />
+          <StatusBar barStyle="light-content" backgroundColor={ADMIN_HEADER} />
           <View style={s.modalHeader}>
             <Text style={s.modalHeaderTitle}>Guide Preview</Text>
             <TouchableOpacity onPress={() => setPreviewVisible(false)} style={s.modalCloseBtn}>
@@ -792,9 +724,6 @@ export default function AdminContentScreen({ navigation, route }) {
           {previewGuide && (
             <ScrollView contentContainerStyle={s.previewContent}>
               <View style={s.previewCard}>
-                {previewGuide.imageUrl && isRemoteUrl(previewGuide.imageUrl) ? (
-                  <Image source={{ uri: previewGuide.imageUrl }} style={s.previewImg} resizeMode="cover" />
-                ) : null}
                 <Text style={s.previewTitle}>{previewGuide.title}</Text>
                 <View style={s.badgeRow}>
                   <View style={[s.badge, { backgroundColor: '#f1f5f9' }]}>
@@ -802,13 +731,12 @@ export default function AdminContentScreen({ navigation, route }) {
                       {labelFor(normalizeCategory(previewGuide.category)).toUpperCase()}
                     </Text>
                   </View>
-                  <View style={[s.badge, { backgroundColor: SEVERITY_CONFIG[previewGuide.severity]?.bg || '#fef9e7' }]}>
-                    <Text style={[s.badgeTxt, { color: SEVERITY_CONFIG[previewGuide.severity]?.text || '#d4ac0d' }]}>
+                  <View style={[s.badge, { backgroundColor: '#f1f5f9' }]}>
+                    <Text style={[s.badgeTxt, { color: SEVERITY_CONFIG[previewGuide.severity]?.text || '#475569' }]}>
                       {String(previewGuide.severity || 'MEDIUM').toUpperCase()} SEVERITY
                     </Text>
                   </View>
                 </View>
-                <Text style={s.previewDesc}>{previewGuide.description}</Text>
               </View>
 
               <Text style={s.previewSectionTitle}>Steps ({getSteps(previewGuide).length})</Text>
@@ -821,11 +749,7 @@ export default function AdminContentScreen({ navigation, route }) {
                   <View style={{ flex: 1 }}>
                     <Text style={s.previewStepTitle}>{st.title || `Step ${i + 1}`}</Text>
                     {(st.image || st.imageUrl) && isRemoteUrl(st.image || st.imageUrl) ? (
-                      <Image
-                        source={{ uri: st.image || st.imageUrl }}
-                        style={s.previewStepImg}
-                        resizeMode="cover"
-                      />
+                      <Image source={{ uri: st.image || st.imageUrl }} style={s.previewStepImg} resizeMode="cover" />
                     ) : null}
                     {st.description ? <Text style={s.previewStepDesc}>{st.description}</Text> : null}
                   </View>
@@ -837,15 +761,14 @@ export default function AdminContentScreen({ navigation, route }) {
           {previewGuide && (
             <View style={s.modalFooter}>
               <TouchableOpacity
-                style={[s.cancelBtn, { borderColor: '#e74c3c' }]}
+                style={[s.cancelBtn, { borderColor: RED }]}
                 onPress={() => {
                   setPreviewVisible(false);
                   handleDelete(previewGuide);
                 }}
                 activeOpacity={0.8}
               >
-                <Ionicons name="trash-outline" size={16} color="#e74c3c" />
-                <Text style={[s.cancelBtnTxt, { color: '#e74c3c', marginLeft: 4 }]}>Delete</Text>
+                <Text style={[s.cancelBtnTxt, { color: RED }]}>Delete</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={s.saveBtn}
@@ -855,8 +778,7 @@ export default function AdminContentScreen({ navigation, route }) {
                 }}
                 activeOpacity={0.85}
               >
-                <Ionicons name="pencil" size={16} color="#fff" />
-                <Text style={[s.saveBtnTxt, { marginLeft: 4 }]}>Edit Guide</Text>
+                <Text style={s.saveBtnTxt}>Edit Guide</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -867,217 +789,139 @@ export default function AdminContentScreen({ navigation, route }) {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#f4f6f8' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-  loadingTxt: { marginTop: 12, fontSize: 13, color: '#64748b', fontWeight: '600' },
+  container: { flex: 1, backgroundColor: '#f4f6f8' },
+  loadingBox: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
+  loadingText: { marginTop: 10, fontSize: 13, color: MUTED },
 
-  // Header
-  safeHeader: { backgroundColor: '#0f172a' },
-  headerBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12 },
-  headerBtn: {
+  // Header: title on the left, next to the back arrow
+  appHeader: {
+    backgroundColor: ADMIN_HEADER,
+    paddingBottom: 14,
+    paddingHorizontal: 12,
+  },
+  hdrInner: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 6 },
+  backBtn: {
     width: 36, height: 36, borderRadius: 10,
     backgroundColor: 'rgba(255,255,255,0.1)',
     justifyContent: 'center', alignItems: 'center',
   },
-  headerTitle: { fontSize: 16, fontWeight: '800', color: '#fff' },
-  headerSub: { fontSize: 11, color: '#94a3b8', marginTop: 1 },
-  addHeaderBtn: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: '#e74c3c',
-    paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, gap: 4,
-  },
-  addHeaderBtnTxt: { color: '#fff', fontSize: 13, fontWeight: '800' },
+  hdrTitle: { color: '#fff', fontSize: 16, fontWeight: '800' },
 
-  // Search & filter
-  filterContainer: {
-    backgroundColor: '#fff', paddingHorizontal: 14, paddingTop: 12, paddingBottom: 8,
-    borderBottomWidth: 1, borderBottomColor: '#e2e8f0',
+  // Top section: + Add, search box, category text
+  topSection: { backgroundColor: '#fff', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
+  addRow: { alignItems: 'flex-end', marginBottom: 10 },
+  addTxt: { fontSize: 14, fontWeight: '800', color: RED },
+  searchBar: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: '#f5f6f8', borderWidth: 1, borderColor: BORDER, borderRadius: 10,
+    paddingHorizontal: 12, height: 40,
   },
-  searchBox: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: '#f1f5f9', borderRadius: 10,
-    paddingHorizontal: 10, height: 38, gap: 6, marginBottom: 10,
-  },
-  searchInput: { flex: 1, fontSize: 13, color: '#1e293b', height: '100%' },
-  catScroll: { gap: 6, paddingBottom: 4 },
-  catChip: {
-    paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8,
-    backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#e2e8f0',
-  },
-  catChipActive: { backgroundColor: '#0f172a', borderColor: '#0f172a' },
-  catChipTxt: { fontSize: 11, fontWeight: '700', color: '#64748b' },
-  catChipTxtActive: { color: '#fff' },
+  searchBarFocused: { borderColor: '#cbd5e1' },
+  searchInput: { flex: 1, fontSize: 13, color: TEXT, paddingVertical: 0 },
+  allCatTxt: { fontSize: 12.5, fontWeight: '700', color: TEXT, marginTop: 8 },
 
-  // List
-  listContainer: { padding: 14, paddingBottom: 40 },
-  listMetaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  listMetaTxt: { fontSize: 12, color: '#64748b', fontWeight: '700' },
-  listMetaTip: { fontSize: 11, color: '#94a3b8', fontStyle: 'italic' },
-
+  // List cards
+  listContent: { padding: 16, paddingBottom: 30 },
   card: {
-    backgroundColor: '#fff', borderRadius: 12, marginBottom: 10,
-    flexDirection: 'row', overflow: 'hidden', borderWidth: 1, borderColor: '#e8ecf0',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.07, shadowRadius: 3, elevation: 2,
+    backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: BORDER,
+    padding: 16, marginBottom: 12,
+    shadowColor: '#0f172a', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2,
   },
-  severityBar: { width: 5 },
-  cardContent: { flex: 1, padding: 13 },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 5 },
-  cardThumb: { width: 34, height: 34, borderRadius: 8, marginRight: 8, backgroundColor: '#e2e8f0' },
-  cardIconDot: {
-    width: 34, height: 34, borderRadius: 8, marginRight: 8,
-    justifyContent: 'center', alignItems: 'center', backgroundColor: '#f1f5f9',
-  },
-  cardTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: '#1a1a2e', marginRight: 6 },
-  badge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 },
-  badgeText: { color: '#fff', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
-  cardDesc: { fontSize: 12, color: '#555', lineHeight: 17, marginBottom: 8 },
+  cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  guideIconWrap: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  cardBody: { flex: 1 },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 },
+  cardTitle: { flex: 1, fontSize: 15, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
+  severityText: { fontSize: 10, fontWeight: '700', color: MUTED, letterSpacing: 0.6 },
+  cardDesc: { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18, marginBottom: 12 },
   cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  stepsChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#f1f5f9', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6,
-  },
-  stepsText: { fontSize: 11, color: '#666', fontWeight: '600' },
-  cardActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  actionBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 3,
-    backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0',
-    paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6,
-  },
-  actionBtnTxt: { fontSize: 11, fontWeight: '700' },
-  deleteBtn: { borderColor: '#fee2e2', backgroundColor: '#fff5f5', paddingHorizontal: 6 },
+  stepsText: { fontSize: 11, color: MUTED, fontWeight: '600' },
   builtInTag: { backgroundColor: '#e0e7ff', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5 },
   builtInTagTxt: { fontSize: 9, fontWeight: '800', color: '#3730a3' },
 
-  // Empty state
-  emptyBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 50 },
-  emptyTitle: { fontSize: 15, fontWeight: '800', color: '#475569', marginTop: 12 },
-  emptySub: { fontSize: 12, color: '#94a3b8', marginTop: 4, textAlign: 'center' },
-  emptyAddBtn: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: '#0f172a',
-    paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, marginTop: 16, gap: 6,
-  },
-  emptyAddTxt: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  // Edit / Delete: plain gray text
+  actionRow: { flexDirection: 'row', gap: 20, marginTop: 12 },
+  actionTxt: { fontSize: 13, fontWeight: '700', color: '#4b5563' },
+  actionTxtDisabled: { color: '#cbd5e1' },
+
+  emptyBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40 },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: TEXT, marginTop: 10 },
+  emptySub: { fontSize: 12, color: MUTED, textAlign: 'center', marginTop: 4 },
 
   // Modals
   modalRoot: { flex: 1, backgroundColor: '#f8fafc' },
   modalHeader: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    backgroundColor: '#0f172a', paddingHorizontal: 16, paddingVertical: 14,
+    backgroundColor: ADMIN_HEADER, paddingHorizontal: 16, paddingVertical: 14,
   },
   modalHeaderTitle: { fontSize: 16, fontWeight: '800', color: '#fff' },
-  modalCloseBtn: {
-    width: 32, height: 32, borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.15)', justifyContent: 'center', alignItems: 'center',
-  },
+  modalCloseBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.15)', justifyContent: 'center', alignItems: 'center' },
   modalForm: { padding: 16 },
-  formLabel: {
-    fontSize: 12, fontWeight: '800', color: '#334155',
-    textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 6,
-  },
+  formLabel: { fontSize: 12, fontWeight: '800', color: '#334155', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 6 },
   formInput: {
     backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10,
     paddingHorizontal: 12, paddingVertical: 9, fontSize: 13.5, color: '#0f172a', marginBottom: 12,
   },
   textArea: { minHeight: 70, textAlignVertical: 'top' },
-  infoNote: { fontSize: 11.5, color: '#64748b', marginTop: -6, marginBottom: 12 },
 
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
-  chip: {
-    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8,
-    borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#fff',
-  },
-  chipOn: { backgroundColor: '#e74c3c', borderColor: '#e74c3c' },
-  chipTxt: { fontSize: 11.5, fontWeight: '700', color: '#475569' },
-  chipTxtOn: { color: '#fff' },
-
-  imageRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' },
-  thumbWrap: { position: 'relative' },
-  thumb: { width: 60, height: 60, borderRadius: 8, backgroundColor: '#e2e8f0' },
-  thumbRemove: {
-    position: 'absolute', top: -6, right: -6, backgroundColor: '#e74c3c', borderRadius: 10,
-    width: 20, height: 20, alignItems: 'center', justifyContent: 'center',
-  },
-  imagePickBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    backgroundColor: '#34495e', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10,
-  },
-  imagePickTxt: { color: '#fff', fontWeight: '700' },
-  stepImgBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#fff',
-    paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10,
-  },
-  stepImgBtnTxt: { fontSize: 12, fontWeight: '700', color: '#334155' },
-
-  segmentedRow: { flexDirection: 'row', gap: 6, marginBottom: 12 },
-  segBtn: {
-    flex: 1, paddingVertical: 8, borderRadius: 8,
+  // Category
+  catHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  addCatTxt: { fontSize: 13, fontWeight: '800', color: RED },
+  selectedCatBox: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1',
-    alignItems: 'center', justifyContent: 'center',
+    borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 12,
   },
-  segBtnTxt: { fontSize: 10.5, fontWeight: '700', color: '#64748b' },
+  selectedCatTxt: { fontSize: 13.5, fontWeight: '700', color: '#0f172a' },
+  catButtonRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginBottom: 12 },
+  catCancelBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#fff' },
+  catCancelTxt: { fontSize: 13, fontWeight: '700', color: '#64748b' },
+  catOkBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: ADMIN_HEADER },
+  catOkTxt: { fontSize: 13, fontWeight: '800', color: '#fff' },
 
-  switchRow: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    backgroundColor: '#fff', padding: 12, borderRadius: 10,
-    borderWidth: 1, borderColor: '#cbd5e1', marginBottom: 16,
-  },
+  // Severity
+  segmentedRow: { flexDirection: 'row', gap: 6, marginBottom: 12 },
+  segBtn: { flex: 1, paddingVertical: 10, borderRadius: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', alignItems: 'center', justifyContent: 'center' },
+  segBtnTxt: { fontSize: 10.5, fontWeight: '600', color: '#64748b' },
+  segBtnTxtSel: { fontWeight: '900', color: '#0f172a' },
+
+  switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#fff', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#cbd5e1', marginBottom: 16 },
   switchTitle: { fontSize: 13, fontWeight: '800', color: '#0f172a' },
   switchSub: { fontSize: 11, color: '#64748b', marginTop: 2 },
 
+  // Steps
   stepsHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  addStepBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  addStepTxt: { fontSize: 12, fontWeight: '800', color: '#e74c3c' },
-  stepCard: {
-    backgroundColor: '#fff', borderRadius: 12, padding: 12,
-    borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 10,
-  },
+  addStepTxt: { fontSize: 13, fontWeight: '800', color: RED },
+  stepCard: { backgroundColor: '#fff', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: BORDER, marginBottom: 10 },
   stepCardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 8 },
-  stepNumberBadge: {
-    width: 22, height: 22, borderRadius: 11, backgroundColor: '#0f172a',
-    justifyContent: 'center', alignItems: 'center',
-  },
+  stepNumberBadge: { width: 22, height: 22, borderRadius: 11, backgroundColor: ADMIN_HEADER, justifyContent: 'center', alignItems: 'center' },
   stepNumberTxt: { color: '#fff', fontSize: 11, fontWeight: '800' },
   stepCardTitle: { fontSize: 13, fontWeight: '800', color: '#0f172a', flex: 1 },
   stepRemoveBtn: { padding: 4 },
 
-  modalFooter: {
-    flexDirection: 'row', padding: 14, backgroundColor: '#fff',
-    borderTopWidth: 1, borderTopColor: '#e2e8f0', gap: 10,
-  },
-  cancelBtn: {
-    flex: 1, paddingVertical: 12, borderRadius: 10,
-    borderWidth: 1, borderColor: '#cbd5e1',
-    alignItems: 'center', justifyContent: 'center', flexDirection: 'row',
-  },
+  imageRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' },
+  thumbWrap: { position: 'relative' },
+  thumb: { width: 60, height: 60, borderRadius: 8, backgroundColor: '#e2e8f0' },
+  thumbRemove: { position: 'absolute', top: -6, right: -6, backgroundColor: RED, borderRadius: 10, width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  stepImgBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#fff', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10 },
+  stepImgBtnTxt: { fontSize: 12, fontWeight: '700', color: '#334155' },
+
+  modalFooter: { flexDirection: 'row', padding: 14, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: BORDER, gap: 10 },
+  cancelBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: '#cbd5e1', alignItems: 'center', justifyContent: 'center' },
   cancelBtnTxt: { fontSize: 13.5, fontWeight: '700', color: '#64748b' },
-  saveBtn: {
-    flex: 2, paddingVertical: 12, borderRadius: 10, backgroundColor: '#e74c3c',
-    alignItems: 'center', justifyContent: 'center', flexDirection: 'row',
-  },
+  saveBtn: { flex: 2, paddingVertical: 12, borderRadius: 10, backgroundColor: ADMIN_HEADER, alignItems: 'center', justifyContent: 'center' },
   saveBtnTxt: { fontSize: 13.5, fontWeight: '800', color: '#fff' },
 
   // Preview
   previewContent: { padding: 16, paddingBottom: 40 },
-  previewCard: {
-    backgroundColor: '#fff', borderRadius: 14, padding: 16,
-    borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 14,
-  },
-  previewImg: { width: '100%', height: 180, borderRadius: 12, marginBottom: 12, backgroundColor: '#e2e8f0' },
+  previewCard: { backgroundColor: '#fff', borderRadius: 14, padding: 16, borderWidth: 1, borderColor: BORDER, marginBottom: 14 },
   previewTitle: { fontSize: 18, fontWeight: '900', color: '#0f172a' },
-  previewDesc: { fontSize: 13, color: '#475569', marginTop: 10, lineHeight: 19 },
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  badge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 },
   badgeTxt: { fontSize: 10, fontWeight: '800' },
-  previewSectionTitle: {
-    fontSize: 13.5, fontWeight: '800', color: '#0f172a', marginBottom: 10,
-    textTransform: 'uppercase', letterSpacing: 0.4,
-  },
-  previewStepCard: {
-    flexDirection: 'row', backgroundColor: '#fff', borderRadius: 12, padding: 14,
-    borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 10, gap: 12,
-  },
-  previewStepNum: {
-    width: 28, height: 28, borderRadius: 14, backgroundColor: '#e74c3c',
-    justifyContent: 'center', alignItems: 'center',
-  },
+  previewSectionTitle: { fontSize: 13.5, fontWeight: '800', color: '#0f172a', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.4 },
+  previewStepCard: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: BORDER, marginBottom: 10, gap: 12 },
+  previewStepNum: { width: 28, height: 28, borderRadius: 14, backgroundColor: ADMIN_HEADER, justifyContent: 'center', alignItems: 'center' },
   previewStepNumTxt: { color: '#fff', fontSize: 13, fontWeight: '800' },
   previewStepTitle: { fontSize: 14, fontWeight: '800', color: '#0f172a' },
   previewStepImg: { width: '100%', height: 150, borderRadius: 10, marginTop: 8, backgroundColor: '#e2e8f0' },

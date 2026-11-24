@@ -230,8 +230,8 @@ const s = StyleSheet.create({
   cardDivider: { height: 1, backgroundColor: '#f1f5f9', marginLeft: 70 },
   rowIcon:     { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   rowText:     { flex: 1 },
-  rowTitle:    { fontSize: 14, fontWeight: '700', color: '#1a1a2e' },
-  rowSub:      { fontSize: 11.5, color: '#64748b', marginTop: 2 },
+  rowTitle:    { fontSize: 15, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
+  rowSub:      { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18 },
 
   downloadCard: {
     flexDirection: 'row',
@@ -250,8 +250,8 @@ const s = StyleSheet.create({
     marginTop: 12
   },
   downloadIcon:         { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  downloadTitle:        { fontSize: 14, fontWeight: '700', color: '#1a1a2e', marginBottom: 2 },
-  downloadSub:          { fontSize: 11.5, color: '#64748b' },
+  downloadTitle:        { fontSize: 15, fontWeight: '900', color: '#0f172a', marginBottom: 2, letterSpacing: 0.2 },
+  downloadSub:          { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18 },
   downloadProgressWrap: { height: 4, backgroundColor: '#f0e6fc', borderRadius: 2, marginTop: 6, overflow: 'hidden' },
   downloadProgressFill: { height: 4, backgroundColor: '#8e44ad', borderRadius: 2 },
   downloadBtnPill:      { borderRadius: 8, paddingHorizontal: 11, paddingVertical: 6 },

@@ -54,15 +54,17 @@ const SOURCES = [
 
 export default function GuestHomeScreen({ navigation }) {
   const dispatch = useDispatch();
-  const fadeAnim  = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(20)).current;
+  const fadeAnim  = useRef(new Animated.Value(1)).current;
+  const slideAnim = useRef(new Animated.Value(0)).current;
 
-  const [isDownloaded,     setIsDownloaded]     = useState(false);
+  const [isDownloaded,     setIsDownloaded]     = useState(true);
+  const [downloadChecked,  setDownloadChecked]  = useState(false);
   const [downloading,      setDownloading]      = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [promptVisible,    setPromptVisible]    = useState(false);
   const [alerts,           setAlerts]           = useState([]);
   const [seenAlertIds,     setSeenAlertIds]     = useState([]);
+  const [unreadCount,      setUnreadCount]      = useState(0);
   const unreadAlerts = alerts.filter(a => !seenAlertIds.includes(a._id)).length;
 
   useEffect(() => {
@@ -75,7 +77,9 @@ export default function GuestHomeScreen({ navigation }) {
 
   const unsub = useRef(null);
   useEffect(() => {
-    unsub.current = navigation.addListener('focus', () => {});
+    unsub.current = navigation.addListener('focus', () => {
+      initApp();
+    });
     return () => { if (unsub.current) unsub.current(); };
   }, [navigation]);
 
@@ -94,6 +98,7 @@ export default function GuestHomeScreen({ navigation }) {
       ]);
       const alreadyDownloaded = downloaded === 'true';
       setIsDownloaded(alreadyDownloaded);
+      setDownloadChecked(true);
       if (!alreadyDownloaded && launched !== 'true') {
         setTimeout(() => setPromptVisible(true), 600);
       }
@@ -108,7 +113,9 @@ export default function GuestHomeScreen({ navigation }) {
       const [seen, dismissed] = await Promise.all([loadGuestSeenIds(), loadDismissedIds()]);
       setSeenAlertIds(seen);
       const visible = list.filter((n) => !dismissed.includes(n._id));
-      dispatch(setUnread(computeUnread(visible, seen)));
+      const count = computeUnread(visible, seen);
+      setUnreadCount(count);
+      dispatch(setUnread(count));
     } catch (_) {}
   };
 
@@ -176,7 +183,10 @@ export default function GuestHomeScreen({ navigation }) {
     dispatch(setAuthInitialRoute('Register'));
     dispatch(logout());
   };
-  const handleLogIn  = () => { dispatch(setAuthInitialRoute('Login')); dispatch(logout()); };
+  const handleLogIn  = () => {
+    dispatch(setAuthInitialRoute('Login'));
+    dispatch(logout());
+  };
 
   return (
     <View style={styles.container}>
@@ -203,7 +213,7 @@ export default function GuestHomeScreen({ navigation }) {
             <View style={styles.hdrActions}>
               <TouchableOpacity style={styles.hdrIconBtn} onPress={openAlerts} activeOpacity={0.85}>
                 <Ionicons name="notifications-outline" size={26} color="#fff" />
-                {unreadAlerts > 0 && <View style={styles.hdrBadgeDot} />}
+                {unreadCount > 0 && <View style={styles.hdrBadgeDot} />}
               </TouchableOpacity>
 
             </View>
@@ -219,7 +229,7 @@ export default function GuestHomeScreen({ navigation }) {
           <TouchableOpacity style={styles.cardRow} onPress={handleCall911} activeOpacity={0.82}>
             <View style={styles.rowIcon}><Ionicons name="call" size={22} color="#e74c3c" /></View>
             <View style={styles.rowText}><Text style={styles.rowTitle}>Call 911</Text><Text style={styles.rowSub}>Ambulance · Fire · Police</Text></View>
-            <View style={styles.rowBadge}><Text style={[styles.rowBadgeText, { color: '#e74c3c' }]}>CALL</Text></View>
+            <View style={styles.rowBadge}><Text style={[styles.rowBadgeText, { color: '#555' }]}>CALL</Text></View>
           </TouchableOpacity>
           <View style={styles.cardDivider} />
           <TouchableOpacity style={styles.cardRow} onPress={() => navigation.navigate('Hospital')} activeOpacity={0.82}>
@@ -230,19 +240,20 @@ export default function GuestHomeScreen({ navigation }) {
           <View style={styles.cardDivider} />
           <TouchableOpacity style={styles.cardRow} onPress={() => navigation.navigate('Guides')} activeOpacity={0.82}>
             <View style={styles.rowIcon}><Ionicons name="book" size={22} color="#2980b9" /></View>
-            <View style={styles.rowText}><Text style={styles.rowTitle}>First Aid Guides</Text><Text style={styles.rowSub}>CPR, burns, choking & more — offline</Text></View>
+            <View style={styles.rowText}><Text style={styles.rowTitle}>First Aid Guides</Text><Text style={styles.rowSub}>CPR, burns, choking & more</Text></View>
             <Ionicons name="chevron-forward" size={18} color="#ccc" />
           </TouchableOpacity>
           <View style={styles.cardDivider} />
           <TouchableOpacity style={styles.cardRow} onPress={() => navigation.navigate('Videos')} activeOpacity={0.82}>
             <View style={styles.rowIcon}><Ionicons name="play-circle" size={22} color="#16a085" /></View>
-            <View style={styles.rowText}><Text style={styles.rowTitle}>Video Instructions</Text><Text style={styles.rowSub}>Watch how-to first aid videos</Text></View>
+            <View style={styles.rowText}><Text style={styles.rowTitle}>Video Instructions</Text><Text style={styles.rowSub}>Watch first aid videos to learn</Text></View>
             <Ionicons name="chevron-forward" size={18} color="#ccc" />
           </TouchableOpacity>
           <View style={styles.cardDivider} />
           <TouchableOpacity style={styles.cardRow} onPress={() => handleDownload(false)} disabled={downloading} activeOpacity={0.82}>
             <View style={styles.rowIcon}>
               {downloading
+
                 ? <ActivityIndicator size="small" color="#27ae60" />
                 : <Ionicons name={isDownloaded ? 'checkmark-circle' : 'download'} size={22} color={isDownloaded ? '#27ae60' : '#e74c3c'} />}
             </View>
@@ -439,11 +450,11 @@ const styles = StyleSheet.create({
   sectionLabel: { fontSize: 11, fontWeight: '700', color: '#c0392b', letterSpacing: 1.5, marginBottom: 6 },
   sectionTitle: { fontSize: 20, fontWeight: '800', color: '#1a1a2e' },
 
-  unifiedCard:     { marginHorizontal: 16, backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden', elevation: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.08, shadowRadius: 8, borderWidth: 1, borderColor: '#f0f0f0' },
+  unifiedCard:     { marginHorizontal: 16, backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden', elevation: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.08, shadowRadius: 8, borderWidth: 1, borderColor: '#e1e4e8' },
   cardHeaderStrip: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#fef5f5', paddingHorizontal: 16, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#fce8e8' },
   cardHeaderText:  { fontSize: 11, color: '#c0392b', fontWeight: '700', letterSpacing: 0.4 },
   cardRow:         { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 13 },
-  cardDivider:     { height: 1, backgroundColor: '#f3f4f6', marginHorizontal: 16 },
+  cardDivider:     { height: 1, backgroundColor: '#e5e9ef', marginHorizontal: 16 },
   rowIcon:         { width: 42, height: 42, justifyContent: 'center', alignItems: 'center' },
   rowIconWrap:     { position: 'relative' },
   iconDot:         { position: 'absolute', top: -2, right: -2, width: 14, height: 14, borderRadius: 7, backgroundColor: '#e74c3c', borderWidth: 2.5, borderColor: '#fff' },
@@ -464,14 +475,14 @@ const styles = StyleSheet.create({
 
   registerBtn:       { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#27ae60', borderRadius: 14, paddingVertical: 15, gap: 9, marginBottom: 10, elevation: 4 },
   registerBtnText:   { fontSize: 15, fontWeight: '800', color: '#fff' },
-  loginBtn:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', borderRadius: 14, paddingVertical: 13, borderWidth: 1.5, borderColor: '#e0e0e0' },
+  loginBtn:          { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', borderRadius: 14, paddingVertical: 13, borderWidth: 1.5, borderColor: '#fff' },
   loginBtnText:      { fontSize: 14, color: '#888' },
   loginBtnHighlight: { fontSize: 14, fontWeight: '700', color: '#3498db' },
 
-  tipCard:   { margin: 16, marginTop: 20, backgroundColor: '#fffbf0', borderRadius: 13, padding: 15, borderLeftWidth: 4, borderLeftColor: '#f39c12' },
+  tipCard:   { margin: 16, marginTop: 20, backgroundColor: '#ffffff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#e2e8f0', shadowColor: '#0f172a', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
   tipHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 7 },
-  tipTitle:  { fontSize: 14, fontWeight: '700', color: '#856404' },
-  tipText:   { fontSize: 13, color: '#856404', lineHeight: 19 },
+  tipTitle:  { fontSize: 14, fontWeight: '800', color: '#1a1a2e' },
+  tipText:   { fontSize: 13, color: '#64748b', lineHeight: 19 },
 
   bottomPromptContainer: {
     position: 'absolute',

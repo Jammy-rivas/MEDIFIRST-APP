@@ -109,10 +109,7 @@ export default function EditAccountModal({ visible, onClose, user, onSaved }) {
             {saving ? (
               <ActivityIndicator color="#fff" size="small" />
             ) : (
-              <>
-                <Ionicons name="checkmark-circle" size={18} color="#fff" />
-                <Text style={eS.saveBtnText}>Save Changes</Text>
-              </>
+              <Text style={eS.saveBtnText}>Save Changes</Text>
             )}
           </TouchableOpacity>
 
@@ -197,10 +194,7 @@ export default function EditAccountModal({ visible, onClose, user, onSaved }) {
                 {changingPass ? (
                   <ActivityIndicator color="#fff" size="small" />
                 ) : (
-                  <>
-                    <Ionicons name="key" size={17} color="#fff" />
-                    <Text style={eS.updatePwBtnText}>Update Password</Text>
-                  </>
+                  <Text style={eS.updatePwBtnText}>Update Password</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -232,7 +226,9 @@ const eS = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '900',
+    color: '#0f172a',
+    letterSpacing: 0.2,
     color: '#1a1a2e',
   },
   divider: {
@@ -338,10 +334,10 @@ const eS = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#f8f9fa',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: '#e8e8e8',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1.5,
+    borderColor: '#ececec',
   },
   pwInput: {
     flex: 1,
@@ -369,7 +365,8 @@ const eS = StyleSheet.create({
   saveBtnText: {
     color: '#fff',
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '900',
+    letterSpacing: 0.2,
   },
   updatePwBtn: {
     flexDirection: 'row',

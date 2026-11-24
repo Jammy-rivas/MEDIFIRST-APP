@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
-import { login, clearError } from '../../store/authSlice';
+import { login, clearError, setGuestMode } from '../../store/authSlice';
 
 export default function LoginScreen({ navigation }) {
   const [email, setEmail]               = useState('');
@@ -44,7 +44,13 @@ export default function LoginScreen({ navigation }) {
         <View style={styles.header}>
           <View style={styles.welcomeRow}>
             <TouchableOpacity
-              onPress={() => navigation.goBack()}
+              onPress={() => {
+                if (navigation.canGoBack()) {
+                  navigation.goBack();
+                } else {
+                  dispatch(setGuestMode());
+                }
+              }}
               style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', marginRight: 10 }}
               activeOpacity={0.8}
             >
@@ -138,7 +144,7 @@ export default function LoginScreen({ navigation }) {
           <View style={styles.linkRow}>
             <Text style={styles.linkText}>Don't have an account? </Text>
             <TouchableOpacity onPress={handleNavigateRegister} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={styles.linkHighlight}>Sign up</Text>
+              <Text style={styles.linkHighlight}>Register</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -148,25 +154,25 @@ export default function LoginScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#fff' },
+  root:   { flex: 1, backgroundColor: '#fff' },
   scroll: { flexGrow: 1, backgroundColor: '#fff' },
 
   header: {
     backgroundColor: '#e74c3c',
-    paddingTop: 70,
-    paddingHorizontal: 16,
-    paddingBottom: 6,
+    paddingTop: 30,
+    paddingHorizontal: 14,
+    paddingBottom: 16,
     elevation: 6,
     shadowColor: '#c0392b',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.35,
-    shadowRadius: 8,
+    shadowRadius: 10,
   },
 
   welcomeRow:      { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
   welcomeIconWrap: { width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(255,255,255,0.25)', borderWidth: 2, borderColor: 'rgba(255,255,255,0.4)', justifyContent: 'center', alignItems: 'center', marginRight: 14 },
   welcomeInfo:     { flex: 1 },
-  welcomeTitle:    { fontSize: 18, fontWeight: '800', color: '#fff', marginBottom: 2 },
+  welcomeTitle:    { fontSize: 18, fontWeight: '900', color: '#fff', marginBottom: 2, letterSpacing: 0.2 },
   welcomeSub:      { fontSize: 12, color: 'rgba(255,255,255,0.85)' },
 
   pillsRow:    { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
@@ -183,13 +189,13 @@ const styles = StyleSheet.create({
     paddingTop: 18,
     flex: 1,
   },
-  cardTitle: { fontSize: 22, fontWeight: '800', color: '#1a1a2e', marginBottom: 4 },
+  cardTitle: { fontSize: 22, fontWeight: '900', color: '#0f172a', marginBottom: 4, letterSpacing: 0.2 },
   cardSub:   { fontSize: 13, color: '#aaa', marginBottom: 20 },
 
-  errorBox:  { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fdecea', padding: 12, borderRadius: 10, marginBottom: 16, borderLeftWidth: 4, borderLeftColor: '#e74c3c' },
+  errorBox:  { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fdecea', padding: 12, borderRadius: 10, marginBottom: 16 },
   errorText: { color: '#c0392b', fontSize: 13, flex: 1 },
 
-  inputLabel: { fontSize: 13, fontWeight: '700', color: '#1a1a2e', marginBottom: 6, marginLeft: 2 },
+  inputLabel: { fontSize: 13, fontWeight: '900', color: '#0f172a', marginBottom: 6, marginLeft: 2, letterSpacing: 0.2 },
   inputRow:  { flexDirection: 'row', alignItems: 'center', borderRadius: 12, marginBottom: 12, paddingHorizontal: 14, borderWidth: 1.5, borderColor: '#ececec', backgroundColor: '#f8f9fa' },
   inputIcon: { marginRight: 10 },
   input:     { flex: 1, paddingVertical: 14, fontSize: 14, color: '#1a1a2e' },

@@ -176,7 +176,7 @@ export default function EmergencyScreen() {
             <Text style={styles.rowTitle}>{locating ? 'Getting Location…' : 'Notify My Contacts'}</Text>
             <Text style={styles.rowSub}>
               {contacts.length > 0
-                ? 'SMS your GPS location to my emergency contacts'
+                ? 'Send Location based on emergency contacts'
                 : 'Add emergency contacts in your Profile to use this'}
             </Text>
           </View>
@@ -281,27 +281,27 @@ const styles = StyleSheet.create({
 
   sectionHeader: { paddingHorizontal: 16, marginTop: 10, marginBottom: 12 },
   sectionLabel:  { fontSize: 11, fontWeight: '800', letterSpacing: 1.5 },
-  sectionTitle:  { fontSize: 18, fontWeight: '800', color: '#1a1a2e' },
+  sectionTitle:  { fontSize: 18, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
 
   unifiedCard: { marginHorizontal: 16, backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 16 },
   cardRow:     { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 13 },
   cardDivider: { height: 1, backgroundColor: '#f3f4f6', marginHorizontal: 16 },
   rowIcon:     { width: 46, height: 46, borderRadius: 13, justifyContent: 'center', alignItems: 'center' },
   rowText:     { flex: 1 },
-  rowTitle:    { fontSize: 14, fontWeight: '800', color: '#1a1a2e' },
-  rowNumber:   { fontSize: 13, fontWeight: '500', color: '#64748b', marginTop: 2 },
-  rowSub:      { fontSize: 11, color: '#999', lineHeight: 16 },
+  rowTitle:    { fontSize: 15, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
+  rowNumber:   { fontSize: 13, fontWeight: '600', color: '#0f172a', marginTop: 2 },
+  rowSub:      { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18 },
   rowBadge:    { backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
   rowBadgeText:{ fontSize: 11, fontWeight: '800', color: '#555', letterSpacing: 0.4 },
 
   tipRow:   { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 14, gap: 13, alignItems: 'flex-start' },
   tipIcon:  { width: 42, height: 42, justifyContent: 'center', alignItems: 'center', marginTop: 1 },
   tipBody:  { flex: 1 },
-  tipTitle: { fontSize: 14, fontWeight: '700', color: '#1a1a2e', marginBottom: 2 },
-  tipText:  { fontSize: 12, color: '#64748b', lineHeight: 17 },
+  tipTitle: { fontSize: 15, fontWeight: '900', color: '#0f172a', marginBottom: 2, letterSpacing: 0.2 },
+  tipText:  { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18 },
 
   disclaimer:     { flexDirection: 'row', alignItems: 'flex-start', gap: 9, marginHorizontal: 16, marginTop: 20, padding: 14, backgroundColor: '#f0f0f0', borderRadius: 12 },
-  disclaimerText: { flex: 1, fontSize: 11, color: '#999', lineHeight: 17 },
+  disclaimerText: { flex: 1, fontSize: 12.5, color: '#0f172a', fontWeight: '500', lineHeight: 18 },
 
   sheetOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   sheet:        { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: 28 },

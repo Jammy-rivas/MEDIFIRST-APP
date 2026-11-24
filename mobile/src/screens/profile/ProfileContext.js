@@ -210,7 +210,6 @@ export function ProfileProvider({ children }) {
         medicalConditions: conditions.split(',').map(c => c.trim()).filter(Boolean),
       });
       await fetchProfile(); setEditing(false);
-      Alert.alert('Saved', 'Medical profile updated successfully.');
     } catch { Alert.alert('Error', 'Failed to update profile.'); }
     finally { setSaving(false); }
   };

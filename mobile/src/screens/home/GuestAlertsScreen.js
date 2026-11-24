@@ -100,10 +100,11 @@ export default function GuestAlertsScreen({ navigation }) {
             refreshing={refreshing}
             onRefresh={() => { setRefreshing(true); load(); }}
             tintColor="#e74c3c"
+            progressViewOffset={40}
           />
         }
       >
-        <Header />
+        <Header navigation={navigation} />
 
         <View style={s.cardContainer}>
           {/* Filter tabs */}
@@ -195,12 +196,25 @@ export default function GuestAlertsScreen({ navigation }) {
   );
 }
 
-const Header = () => (
-  <View style={s.header}>
-    <Text style={s.welcomeTitle}>Notifications</Text>
-    <Text style={s.welcomeSub}>Receive Active Notifications</Text>
-  </View>
-);
+const Header = ({ navigation }) => (
+    <View style={s.header}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+        <TouchableOpacity 
+          onPress={() => {
+            navigation.goBack();
+          }}
+          activeOpacity={0.7}
+          style={{ marginRight: 12, padding: 2 }}
+        >
+          <Ionicons name="chevron-back" size={24} color="#fff" />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={s.welcomeTitle}>Notifications</Text>
+          <Text style={s.welcomeSub}>Receive Active Notifications</Text>
+        </View>
+      </View>
+    </View>
+  );
 
 const s = StyleSheet.create({
   root:   { flex: 1, backgroundColor: '#f5f6f8' },
@@ -260,8 +274,8 @@ const s = StyleSheet.create({
   newDot:         { width: 8, height: 8, borderRadius: 4, backgroundColor: '#e74c3c', marginRight: 6 },
   iconBox:        { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 10 },
   cardTopRow:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 },
-  title:          { fontSize: 14, fontWeight: '800', color: '#1a1a2e', flex: 1 },
-  msg:            { fontSize: 13, color: '#4a5568', lineHeight: 18, marginBottom: 6 },
+  title:          { fontSize: 15, fontWeight: '900', color: '#0f172a', flex: 1, letterSpacing: 0.2 },
+  msg:            { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18, marginBottom: 6 },
   cardBottomRow:  { flexDirection: 'row', alignItems: 'center' },
   adminBadgeRow:  { flexDirection: 'row', alignItems: 'center', gap: 3 },
   adminSenderTxt: { fontSize: 11, fontWeight: '700', color: '#e74c3c' },

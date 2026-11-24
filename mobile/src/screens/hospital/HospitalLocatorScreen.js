@@ -126,17 +126,34 @@ function ActionButton({ label, icon, onPress }) {
 
 // Call when a number exists, otherwise Find number. Same style for both.
 function CallAction({ phone, name, onCall }) {
-  const hasPhone = !!normalizePhone(phone);
+  const hasPhone = !!(phone && String(phone).trim().length > 0);
   return hasPhone
     ? <ActionButton label="Call" icon="call-outline" onPress={() => onCall(phone, name)} />
     : <ActionButton label="Find number" icon="search-outline" onPress={() => openMapsSearch(name)} />;
 }
 
-function InfoLine({ icon, text, muted }) {
+function InfoLine({ text, muted }) {
+  const safeText = text || '';
+  const isPhone = safeText && (safeText.includes('+') || safeText.includes('-') || /\d{7}/.test(safeText)) && !safeText.toLowerCase().includes('street') && !safeText.toLowerCase().includes('avenue') && !safeText.toLowerCase().includes('rd') && !safeText.toLowerCase().includes('brgy');
+  
+  if (isPhone) {
+    const numbers = safeText.split(/[,/;\\n]|(\s+or\s+)/i).map(n => (n || '').trim()).filter(n => n.length > 3 && /\d/.test(n));
+    if (numbers.length > 0) {
+      return (
+        <View style={{ marginTop: 3 }}>
+          {numbers.map((num, idx) => (
+            <Text key={idx} style={[styles.infoText, { color: C.text, fontWeight: '500' }]} numberOfLines={1}>
+              {num}
+            </Text>
+          ))}
+        </View>
+      );
+    }
+  }
+
   return (
     <View style={styles.infoLine}>
-      <Ionicons name={icon} size={13} color={C.gray} />
-      <Text style={[styles.infoText, muted && { color: C.muted, fontStyle: 'italic' }]} numberOfLines={2}>{text}</Text>
+      <Text style={[styles.infoText, muted && { color: C.muted, fontStyle: 'italic' }]} numberOfLines={2}>{safeText}</Text>
     </View>
   );
 }
@@ -158,18 +175,41 @@ export default function HospitalLocatorScreen() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [detailItem, setDetailItem] = useState(null);
+  const [callChoiceModal, setCallChoiceModal] = useState(null);
 
-  // Call a hospital: confirm, then dial and log it (same behavior as the Home screen).
+  // Call a hospital: handles single or multiple numbers (comma/slash separated).
   const callHospital = (phone, name) => {
-    const p = normalizePhone(phone);
-    if (!p) {
+    const raw = (phone || '').trim();
+    if (!raw) {
       Alert.alert('No Phone Number', `${name} has no number in our list. Open Google Maps to find it?`, [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Find Number', onPress: () => openMapsSearch(name) },
       ]);
       return;
     }
-    Alert.alert(`Call ${name}`, `Dial ${phone}?`, [
+
+    // Split multiple numbers by common separators (comma, slash, semicolon, newline, 'or')
+    const numbers = raw
+      .split(/[,/;\n]|(\s+or\s+)/i)
+      .map((n) => (n || '').trim())
+      .filter((n) => n.length > 3 && /\d/.test(n));
+
+    if (numbers.length > 1) {
+      // Open a bottom sheet modal to choose number
+      setCallChoiceModal({ name, numbers });
+      return;
+    }
+
+    const p = normalizePhone(raw);
+    if (!p) {
+      Alert.alert('No Phone Number', `${name} has no valid number in our list. Open Google Maps to find it?`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Find Number', onPress: () => openMapsSearch(name) },
+      ]);
+      return;
+    }
+
+    Alert.alert(`Call ${name}`, `Dial ${raw}?`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Call', onPress: () => dialAndLog(p, name) },
     ]);
@@ -280,12 +320,17 @@ export default function HospitalLocatorScreen() {
     (h.name || '').toLowerCase().includes(q) ||
     (h.address || '').toLowerCase().includes(q);
 
-  // One list: matches the search, sorted A to Z by name.
+  // Sorted by distance (nearest to longest), then name as fallback.
   const visibleItems = useMemo(
     () =>
       [...verifiedItems, ...nearbyItems]
         .filter(matches)
-        .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })),
+        .sort((a, b) => {
+          const distA = a.distanceMeters ?? 999999;
+          const distB = b.distanceMeters ?? 999999;
+          if (distA !== distB) return distA - distB;
+          return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+        }),
     [verifiedItems, nearbyItems, q]
   );
 
@@ -307,12 +352,9 @@ export default function HospitalLocatorScreen() {
         <View style={{ flex: 1 }}>
           <Text style={styles.cardName} numberOfLines={2}>{item.name}</Text>
           <View style={styles.badgeRow}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Ionicons name="location" size={12} color={C.gray} />
             <Text style={[styles.distText, item.distanceMeters == null && { color: C.muted }]}>
               {formatDistance(item.distanceMeters)}
             </Text>
-          </View>
             {item.isVerified && (
               <View style={styles.tagPill}>
                 <Text style={styles.tagPillText}>MediFirst</Text>
@@ -324,8 +366,8 @@ export default function HospitalLocatorScreen() {
               </View>
             )}
           </View>
-          <InfoLine icon="location-outline" text={item.address} />
-          <InfoLine icon="call-outline" text={item.phone || 'No number listed'} muted={!item.phone} />
+          <InfoLine text={item.address} />
+          <InfoLine text={item.phone || 'No number listed'} />
         </View>
       </TouchableOpacity>
       <View style={styles.cardActions}>
@@ -366,9 +408,9 @@ export default function HospitalLocatorScreen() {
         <View style={styles.sectionHeadRow}>
           <View>
             <Text style={styles.sectionTitle}>
-              {nearbyLoading && !hasAnyItem ? 'Hospitals' : `Hospitals · ${visibleItems.length}`}
+              {nearbyLoading && !hasAnyItem ? 'Nearby Hospitals (within 5 km)' : `Nearby Hospitals (within 5 km) · ${visibleItems.length}`}
             </Text>
-            <Text style={styles.sectionSub}>Sorted A to Z · distance on each card</Text>
+            <Text style={styles.sectionSub}>Sorted by distance · within 5 km</Text>
           </View>
           <TouchableOpacity onPress={refreshAll} disabled={nearbyLoading} hitSlop={8}>
             <Ionicons name="refresh" size={18} color={nearbyLoading ? C.muted : C.gray} />
@@ -381,7 +423,7 @@ export default function HospitalLocatorScreen() {
             <TextInput
               style={styles.searchInput}
               placeholder="Search by name or city"
-              placeholderTextColor={C.muted}
+              placeholderTextColor={C.text}
               value={searchQuery}
               onChangeText={setSearchQuery}
               clearButtonMode="while-editing"
@@ -445,6 +487,48 @@ export default function HospitalLocatorScreen() {
         onClose={() => setDetailItem(null)}
         onCall={callHospital}
       />
+
+      {/* Call Choice Modal for Multiple Numbers */}
+      <Modal visible={!!callChoiceModal} transparent animationType="slide" onRequestClose={() => setCallChoiceModal(null)}>
+        <View style={styles.overlay}>
+          <View style={styles.sheet}>
+            <View style={styles.grabber} />
+            <Text style={{ fontSize: 18, fontWeight: '800', color: C.text, marginBottom: 4 }}>Call {callChoiceModal?.name}</Text>
+            <Text style={{ fontSize: 14, color: C.text, marginBottom: 16, fontWeight: '500', lineHeight: 20 }}>Multiple numbers available. Choose one to call:</Text>
+
+            <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
+              {callChoiceModal?.numbers?.map((num, idx) => (
+                <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, paddingHorizontal: 12, marginBottom: 8, borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, backgroundColor: '#f8fafc' }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 15, fontWeight: '700', color: C.text }}>{num}</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: C.primary, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10, gap: 6 }}
+                    onPress={() => {
+                      const n = callChoiceModal.name;
+                      const numToCall = num;
+                      setCallChoiceModal(null);
+                      dialAndLog(normalizePhone(numToCall), n);
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="call" size={14} color="#fff" />
+                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Call</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </ScrollView>
+
+            <TouchableOpacity
+              style={{ marginTop: 14, backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#cbd5e1', paddingVertical: 12, borderRadius: 12, alignItems: 'center' }}
+              onPress={() => setCallChoiceModal(null)}
+              activeOpacity={0.85}
+            >
+              <Text style={{ color: C.text, fontWeight: '700', fontSize: 15 }}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -527,47 +611,47 @@ const styles = StyleSheet.create({
 
   header: { backgroundColor: C.primary },
   headerInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 22, paddingBottom: 14 },
-  headerTitle: { fontSize: 18, fontWeight: '800', color: '#fff' },
-  headerSub: { fontSize: 12, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
+  headerTitle: { fontSize: 20, fontWeight: '800', color: '#fff' },
+  headerSub: { fontSize: 13, color: 'rgba(255,255,255,0.9)', marginTop: 3 },
   gpsPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.18)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
   gpsDot: { width: 7, height: 7, borderRadius: 4 },
-  gpsText: { fontSize: 11, fontWeight: '700', color: '#fff' },
+  gpsText: { fontSize: 12, fontWeight: '700', color: '#fff' },
 
   mapRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.card, marginHorizontal: 16, marginTop: 14, paddingHorizontal: 14, paddingVertical: 13, borderRadius: 14, borderWidth: 1, borderColor: C.border },
-  mapRowText: { flex: 1, fontSize: 13, fontWeight: '600', color: C.text },
+  mapRowText: { flex: 1, fontSize: 14, fontWeight: '600', color: C.text },
 
   sectionCard: { backgroundColor: C.card, marginHorizontal: 16, marginTop: 14, marginBottom: 10, borderRadius: 14, borderWidth: 1, borderColor: C.border, paddingHorizontal: 14, paddingVertical: 12 },
   sectionHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sectionTitle: { fontSize: 14, fontWeight: '800', color: C.text },
-  sectionSub: { fontSize: 11, color: C.muted, marginTop: 2 },
+  sectionTitle: { fontSize: 16, fontWeight: '900', color: C.text, letterSpacing: 0.2 },
+  sectionSub: { fontSize: 12, color: C.text, marginTop: 2, fontWeight: '500' },
 
   searchInside: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.border },
-  searchInput: { flex: 1, fontSize: 14, color: C.text, paddingVertical: 0 },
+  searchInput: { flex: 1, fontSize: 15, color: C.text, paddingVertical: 0, fontWeight: '500' },
 
-  card: { backgroundColor: C.card, marginHorizontal: 16, marginBottom: 10, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#eef0f2' },
+  card: { backgroundColor: '#fff', marginHorizontal: 16, marginBottom: 12, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#e2e8f0', shadowColor: '#0f172a', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
   cardTop: { flexDirection: 'row', gap: 12 },
   iconCircle: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center' },
-  cardName: { fontSize: 15, fontWeight: '700', color: C.text, marginBottom: 6 },
+  cardName: { fontSize: 16, fontWeight: '900', color: C.text, marginBottom: 6, letterSpacing: 0.2 },
 
   badgeRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
   distPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#f1f5f9', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  distText: { fontSize: 12, fontWeight: '700', color: C.text },
+  distText: { fontSize: 13, fontWeight: '700', color: C.text },
   tagPill: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: C.border, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  tagPillText: { fontSize: 10, fontWeight: '700', color: C.gray },
+  tagPillText: { fontSize: 11, fontWeight: '700', color: C.text },
 
   infoLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 3 },
-  infoText: { flex: 1, fontSize: 12, color: C.sub, lineHeight: 17 },
+  infoText: { flex: 1, fontSize: 14, color: C.text, fontWeight: '500', lineHeight: 20 },
 
   cardActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
   actionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff' },
-  actionText: { fontSize: 12, fontWeight: '700', color: C.text },
+  actionText: { fontSize: 13, fontWeight: '700', color: C.text },
 
   loaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, padding: 14, backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.border, marginBottom: 10 },
-  loaderText: { flex: 1, fontSize: 13, color: C.sub },
+  loaderText: { flex: 1, fontSize: 14, color: C.text, fontWeight: '500' },
 
   emptyCard: { alignItems: 'center', marginHorizontal: 16, marginBottom: 10, padding: 20, backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.border },
-  emptyTitle: { fontSize: 14, fontWeight: '700', color: C.text, marginTop: 8, textAlign: 'center' },
-  emptySub: { fontSize: 12, color: C.sub, marginTop: 4, textAlign: 'center', lineHeight: 17 },
+  emptyTitle: { fontSize: 15, fontWeight: '700', color: C.text, marginTop: 8, textAlign: 'center' },
+  emptySub: { fontSize: 13, color: C.text, marginTop: 4, textAlign: 'center', lineHeight: 18, fontWeight: '500' },
   retryBtn: { marginTop: 12, paddingHorizontal: 20, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: C.border },
   retryText: { fontSize: 12, fontWeight: '700', color: C.text },
 

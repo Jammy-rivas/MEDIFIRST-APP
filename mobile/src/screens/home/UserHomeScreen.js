@@ -244,7 +244,7 @@ export default function UserHomeScreen({ navigation }) {
               <Text style={styles.emergencyRowTitle}>Call 911</Text>
               <Text style={styles.emergencyRowSub}>Ambulance · Fire · Police</Text>
             </View>
-            <View style={[styles.emergencyBadge, { backgroundColor: '#fdecea' }]}>
+            <View style={styles.emergencyBadge}>
               <Text style={styles.emergencyBadgeText}>CALL</Text>
             </View>
           </TouchableOpacity>
@@ -255,9 +255,9 @@ export default function UserHomeScreen({ navigation }) {
             </View>
             <View style={styles.emergencyRowText}>
               <Text style={styles.emergencyRowTitle}>{locating ? 'Locating…' : 'Notify My Contacts'}</Text>
-              <Text style={styles.emergencyRowSub}>SMS your GPS location to my emergency contacts</Text>
+              <Text style={styles.emergencyRowSub}>Send Location based on emergency contacts</Text>
             </View>
-            <View style={[styles.emergencyBadge, { backgroundColor: '#e9f7ef' }]}>
+            <View style={styles.emergencyBadge}>
               <Text style={styles.emergencyBadgeText}>SMS</Text>
             </View>
           </TouchableOpacity>
@@ -424,13 +424,13 @@ const styles = StyleSheet.create({
 
   sectionHeader: { paddingHorizontal: 16, marginTop: 10, marginBottom: 12 },
   sectionLabel:  { fontSize: 11, fontWeight: '800', color: '#e74c3c', letterSpacing: 1.5 },
-  sectionTitle:  { fontSize: 20, fontWeight: '800', color: '#1a1a2e' },
+  sectionTitle:  { fontSize: 18, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
 
   toolsGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, justifyContent: 'space-between', gap: 12 },
   toolCard:  { width: '47%', backgroundColor: '#fff', borderRadius: 13, padding: 15, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6 },
   toolIcon:  { width: 44, height: 44, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
-  toolTitle: { fontSize: 13, fontWeight: '700', color: '#1a1a2e', marginBottom: 3 },
-  toolSub:   { fontSize: 11, color: '#888', lineHeight: 15 },
+  toolTitle: { fontSize: 15, fontWeight: '900', color: '#0f172a', marginBottom: 3, letterSpacing: 0.2 },
+  toolSub:   { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18 },
 
   emergencyCard:           { marginHorizontal: 16, backgroundColor: '#fff', borderRadius: 18, overflow: 'hidden', elevation: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.08, shadowRadius: 8, borderWidth: 1, borderColor: '#f0f0f0' },
   emergencyCardHeader:     { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#fef5f5', paddingHorizontal: 16, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#fce8e8' },
@@ -441,15 +441,15 @@ const styles = StyleSheet.create({
   emergencyRowIconSMS:     { width: 46, height: 46, borderRadius: 13, backgroundColor: '#27ae60', justifyContent: 'center', alignItems: 'center' },
   emergencyRowText:        { flex: 1 },
   emergencyRowTitle:       { fontSize: 15, fontWeight: '800', color: '#1a1a2e' },
-  emergencyRowSub:         { fontSize: 11, color: '#999', marginTop: 2 },
+  emergencyRowSub:         { fontSize: 13, color: '#0f172a', fontWeight: '500', marginTop: 2 },
   emergencyBadge:          { backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
   emergencyBadgeText:      { fontSize: 11, fontWeight: '800', color: '#555', letterSpacing: 0.5 },
 
   grid:         { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, justifyContent: 'space-between', marginTop: 4 },
   card:         { width: '48%', backgroundColor: '#fff', borderRadius: 13, padding: 15, overflow: 'hidden', marginBottom: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 2 },
   cardIconWrap: { width: 46, height: 46, justifyContent: 'center', alignItems: 'center', marginBottom: 4 },
-  cardTitle:    { fontSize: 14, fontWeight: '800', color: '#1a1a2e', marginBottom: 3 },
-  cardDesc:     { fontSize: 11, color: '#888', lineHeight: 15 },
+  cardTitle:    { fontSize: 15, fontWeight: '900', color: '#0f172a', marginBottom: 3, letterSpacing: 0.2 },
+  cardDesc:     { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18 },
   cardAccent:   { position: 'absolute', bottom: 0, left: 0, right: 0, height: 0, backgroundColor: 'transparent' },
 
   tipCard:   { margin: 16, marginTop: 20, backgroundColor: '#ffffff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#e2e8f0', shadowColor: '#0f172a', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },

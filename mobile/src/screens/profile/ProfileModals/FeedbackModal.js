@@ -70,13 +70,13 @@ export default function FeedbackModal({ visible, onClose }) {
   );
 }
 const eS = StyleSheet.create({
-  label:     { fontSize: 11, fontWeight: '700', color: '#999', marginBottom: 8, marginTop: 6 },
+  label:     { fontSize: 13, fontWeight: '900', color: '#0f172a', marginBottom: 8, marginTop: 6, letterSpacing: 0.2 },
   typeRow:   { flexDirection: 'row', gap: 10, marginBottom: 18 },
   typeChip:  { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1.5, borderColor: '#eee', borderRadius: 12, paddingVertical: 12, backgroundColor: '#fff' },
-  typeTxt:   { fontSize: 13, fontWeight: '800', color: '#1a1a2e' },
+  typeTxt:   { fontSize: 13, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
   inputRow:  { backgroundColor: '#f8f9fa', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 4, borderWidth: 1.5, borderColor: '#eee', marginBottom: 16 },
   input:     { paddingVertical: 13, fontSize: 14, color: '#1a1a2e' },
   sendBtn:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#e74c3c', paddingVertical: 16, borderRadius: 14, elevation: 4, shadowColor: '#e74c3c', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8 },
-  sendTxt:   { color: '#fff', fontSize: 15, fontWeight: '800' },
+  sendTxt:   { color: '#fff', fontSize: 15, fontWeight: '900', letterSpacing: 0.2 },
   note:      { fontSize: 11, color: '#bbb', textAlign: 'center', marginTop: 10 },
 });

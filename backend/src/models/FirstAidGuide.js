@@ -13,8 +13,6 @@ const firstAidGuideSchema = new mongoose.Schema({
     image: { type: String, default: '' },
     warning: { type: String, default: '' },
   }],
-  warnings: [String],
-  whenToCallEmergency: [String],
   imageUrl: { type: String, default: '' },
   videoUrl: String,
   isOfflineAvailable: { type: Boolean, default: true },

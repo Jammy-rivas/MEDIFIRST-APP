@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, StatusBar, Platform, TextInput,
   ActivityIndicator, Alert, SafeAreaView, Modal,
@@ -7,10 +7,49 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   getAdminActivity, getHospitals, createHospital, updateHospital, deleteHospital,
   getChatbotResponses, createChatbotResponse, deleteChatbotResponse,
-  deleteGuide, getAdminUsers, setUserActive, getAdminHotlines, createHotline, updateHotline, deleteHotline,
+  getAdminUsers, setUserActive, getAdminHotlines, createHotline, updateHotline, deleteHotline,
   getSystemSettings, updateSystemSetting,
 } from '../../api/adminApi';
 import AdminContentScreen from './AdminContentScreen';
+
+// Goes back if there is a previous screen, otherwise opens the Admin Home screen.
+const goBackSafe = (navigation) => {
+  if (navigation.canGoBack()) navigation.goBack();
+  else navigation.navigate('AdminHome');
+};
+
+// Icon for each guide category (same icons as the user Guides screen).
+const GUIDE_ICONS = {
+  cpr: 'heart',
+  choking: 'warning',
+  burns: 'flame',
+  bleeding: 'bandage',
+  fractures: 'body',
+  seizures: 'pulse',
+  seizure: 'pulse',
+  stroke: 'medkit',
+  heatstroke: 'thermometer',
+  heat_stroke: 'thermometer',
+  poisoning: 'skull',
+  'allergic-reaction': 'alert-circle',
+  general: 'medkit',
+};
+
+const CATEGORY_NAMES = {
+  cpr: 'CPR',
+  choking: 'Choking',
+  burns: 'Burns',
+  bleeding: 'Bleeding',
+  fractures: 'Fractures',
+  seizures: 'Seizure',
+  seizure: 'Seizure',
+  stroke: 'Stroke',
+  heatstroke: 'Heat Stroke',
+  heat_stroke: 'Heat Stroke',
+  poisoning: 'Poisoning',
+  'allergic-reaction': 'Allergy',
+  general: 'General',
+};
 
 // ── Header ──
 const Header = ({ title, onBack }) => (
@@ -35,8 +74,8 @@ const hStyles = StyleSheet.create({
 const Card = ({ icon, iconColor, iconBg, title, subtitle, right }) => (
   <View style={gStyles.card}>
     {icon && (
-      <View style={gStyles.iconBox}>
-        <Ionicons name={icon} size={20} color={iconColor || '#334155'} />
+      <View style={[gStyles.iconBox, { backgroundColor: iconBg || '#f1f5f9' }]}>
+        <Ionicons name={icon} size={18} color={iconColor || '#475569'} />
       </View>
     )}
     <View style={{ flex: 1, marginRight: 8 }}>
@@ -50,11 +89,11 @@ const Card = ({ icon, iconColor, iconBg, title, subtitle, right }) => (
 const gStyles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#e2e8f0', elevation: 1 },
   iconBox: { width: 38, height: 38, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  cardTitle: { fontSize: 13.5, fontWeight: '800', color: '#1a1a2e' },
-  cardSub: { fontSize: 11.5, color: '#64748b', marginTop: 2, lineHeight: 16 },
+  cardTitle: { fontSize: 15, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
+  cardSub: { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18, marginTop: 2 },
 });
 
-// ── Reusable edit sheet (used by hotlines and hospitals) ──
+// ── Edit sheet (used by hotlines and hospitals) ──
 function EditSheet({ visible, title, fields, onChange, onSave, onClose, saving }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -96,106 +135,110 @@ function EditSheet({ visible, title, fields, onChange, onSave, onClose, saving }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// 1. INCIDENT & CONCERN REPORTS
+// 1. INCIDENT & CONCERN REPORTS (All / Concern / Feedback in one screen)
 // ════════════════════════════════════════════════════════════════════════════
-export function AdminReports({ navigation, route }) {
-  const [reports, setReports] = useState(route.params?.reports || []);
-  const handleDelete = (id) => {
-    setReports(prev => prev.filter(r => (r._id || r.id) !== id));
-  };
+const FILTERS = ['All', 'Concern', 'Feedback'];
+
+function ReportsScreen({ navigation, route }) {
+  const reports = route.params?.reports || [];
+  const [filter, setFilter] = useState('All');
+
+  const list = useMemo(() => {
+    if (filter === 'Feedback') return reports.filter((r) => (r.type || '') === 'feedback');
+    if (filter === 'Concern') return reports.filter((r) => (r.type || '') !== 'feedback');
+    return reports;
+  }, [reports, filter]);
+
   return (
     <View style={scr.root}>
-      <Header title="Incident & Concern Reports" onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={scr.pad}>
-        {reports.length === 0 ? (
-          <Text style={scr.empty}>No reports submitted yet.</Text>
+      <Header title="Incident & Concern Reports" onBack={() => goBackSafe(navigation)} />
+
+      <View style={scr.pad}>
+        <View style={scr.filterRow}>
+          {FILTERS.map((f) => {
+            const on = filter === f;
+            return (
+              <TouchableOpacity
+                key={f}
+                style={[scr.filterBtn, on && scr.filterBtnOn]}
+                onPress={() => setFilter(f)}
+                activeOpacity={0.8}
+              >
+                <Text style={[scr.filterTxt, on && scr.filterTxtOn]}>{f}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
+      <ScrollView contentContainerStyle={[scr.pad, { paddingTop: 0 }]}>
+        {list.length === 0 ? (
+          <Text style={scr.empty}>No {filter === 'All' ? '' : filter.toLowerCase() + ' '}reports yet.</Text>
         ) : (
-          reports.map((r, i) => (
-            <View key={r._id || i} style={{ marginBottom: 10 }}>
+          list.map((r, i) => {
+            const isFeedback = (r.type || '') === 'feedback';
+            return (
               <Card
-                icon="document-text"
-                iconColor="#8e44ad"
+                key={r._id || i}
+                icon={isFeedback ? 'chatbox-ellipses' : 'document-text'}
+                iconColor={isFeedback ? '#f39c12' : '#8e44ad'}
+                iconBg={isFeedback ? '#fef9e7' : '#f5eef8'}
                 title={r.subject || r.type || 'Report'}
                 subtitle={`${r.type || 'General'} · ${r.message || ''}`}
                 right={
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <View style={scr.badge}>
-                      <Text style={[scr.badgeTxt, { color: '#7f8c8d' }]}>
-                        {r.status || 'new'}
-                      </Text>
-                    </View>
-                    <TouchableOpacity onPress={() => handleDelete(r._id || i)} style={{ padding: 6 }}>
-                      <Ionicons name="trash-outline" size={18} color="#e74c3c" />
-                    </TouchableOpacity>
+                  <View style={[scr.badge, { backgroundColor: r.status === 'new' ? '#fdecea' : '#e9f7ef' }]}>
+                    <Text style={[scr.badgeTxt, { color: r.status === 'new' ? '#e74c3c' : '#27ae60' }]}>
+                      {r.status || 'new'}
+                    </Text>
                   </View>
                 }
               />
-            </View>
-          ))
+            );
+          })
         )}
       </ScrollView>
     </View>
   );
 }
 
-export function AdminConcerns({ navigation, route }) {
-  const [reports, setReports] = useState(route.params?.reports || []);
-  const feedback = reports.filter((r) => (r.type || 'feedback') === 'feedback');
-  const handleDelete = (id) => {
-    setReports(prev => prev.filter(r => (r._id || r.id) !== id));
-  };
-  return (
-    <View style={scr.root}>
-      <Header title="User Concerns & Feedback" onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={scr.pad}>
-        {feedback.length === 0 ? (
-          <Text style={scr.empty}>No user concerns submitted yet.</Text>
-        ) : (
-          feedback.map((r, i) => (
-            <View key={r._id || i} style={{ marginBottom: 10 }}>
-              <Card
-                icon="chatbox-ellipses"
-                iconColor="#f39c12"
-                title={r.subject || 'Feedback'}
-                subtitle={r.message || ''}
-                right={
-                  <TouchableOpacity onPress={() => handleDelete(r._id || i)} style={{ padding: 6 }}>
-                    <Ionicons name="trash-outline" size={18} color="#e74c3c" />
-                  </TouchableOpacity>
-                }
-              />
-            </View>
-          ))
-        )}
-      </ScrollView>
-    </View>
-  );
+// Both menu entries open the same screen. It always starts on "All".
+export function AdminReports(props) {
+  return <ReportsScreen {...props} />;
+}
+
+export function AdminConcerns(props) {
+  return <ReportsScreen {...props} />;
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// 2. FIRST-AID USAGE REPORTS
+// 2. FIRST-AID USAGE ANALYTICS (icons match the guides)
 // ════════════════════════════════════════════════════════════════════════════
 export function AdminUsage({ navigation, route }) {
   const guides = route.params?.guides || [];
   const sorted = [...guides].sort((a, b) => (b.viewCount || 0) - (a.viewCount || 0));
+
   return (
     <View style={scr.root}>
-      <Header title="First-Aid Usage Analytics" onBack={() => navigation.goBack()} />
+      <Header title="First-Aid Usage Analytics" onBack={() => goBackSafe(navigation)} />
       <ScrollView contentContainerStyle={scr.pad}>
         {sorted.length === 0 ? (
           <Text style={scr.empty}>No usage data available.</Text>
         ) : (
-          sorted.map((g, i) => (
-            <Card
-              key={g._id || i}
-              icon="bar-chart"
-              iconColor="#2980b9"
-              iconBg="#e8f4fb"
-              title={g.title}
-              subtitle={`Category: ${g.category}`}
-              right={<Text style={scr.views}>{g.viewCount || 0} views</Text>}
-            />
-          ))
+          sorted.map((g, i) => {
+            const key = String(g.category || '').toLowerCase();
+            const icon = GUIDE_ICONS[key] || 'medical';
+            const catName = CATEGORY_NAMES[key] || g.category || 'General';
+            return (
+              <View key={g._id || i} style={scr.usageRow}>
+                <Ionicons name={icon} size={22} color="#e74c3c" />
+                <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+                  <Text style={gStyles.cardTitle} numberOfLines={1}>{g.title}</Text>
+                  <Text style={gStyles.cardSub}>{catName}</Text>
+                </View>
+                <Text style={scr.views}>{g.viewCount || 0} views</Text>
+              </View>
+            );
+          })
         )}
       </ScrollView>
     </View>
@@ -203,7 +246,7 @@ export function AdminUsage({ navigation, route }) {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// 3. MANAGE FIRST-AID CONTENT
+// 3. MANAGE FIRST-AID CONTENT (its own file)
 // ════════════════════════════════════════════════════════════════════════════
 export const AdminContent = AdminContentScreen;
 
@@ -230,7 +273,7 @@ export function AdminActivity({ navigation }) {
   if (loading) {
     return (
       <View style={scr.root}>
-        <Header title="Emergency Activity Logs" onBack={() => navigation.goBack()} />
+        <Header title="Emergency Activity Logs" onBack={() => goBackSafe(navigation)} />
         <View style={scr.center}><ActivityIndicator color="#e74c3c" /></View>
       </View>
     );
@@ -238,7 +281,7 @@ export function AdminActivity({ navigation }) {
 
   return (
     <View style={scr.root}>
-      <Header title="Emergency Activity Logs" onBack={() => navigation.goBack()} />
+      <Header title="Emergency Activity Logs" onBack={() => goBackSafe(navigation)} />
       <ScrollView contentContainerStyle={scr.pad}>
         {logs.length === 0 ? (
           <Text style={scr.empty}>No activity logged yet.</Text>
@@ -270,8 +313,7 @@ export function AdminHospitals({ navigation }) {
   const [phone, setPhone] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Edit state
-  const [editing, setEditing] = useState(null); // { _id, name, city, phone } or null
+  const [editing, setEditing] = useState(null);
   const [editSaving, setEditSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -307,11 +349,7 @@ export function AdminHospitals({ navigation }) {
     if (!editing.name.trim()) return Alert.alert('Missing Field', 'Hospital name is required.');
     try {
       setEditSaving(true);
-      const clean = {
-        name: editing.name.trim(),
-        city: editing.city.trim(),
-        phone: editing.phone.trim(),
-      };
+      const clean = { name: editing.name.trim(), city: editing.city.trim(), phone: editing.phone.trim() };
       await updateHospital(editing._id, clean);
       setList((p) => p.map((x) => (x._id === editing._id ? { ...x, ...clean } : x)));
       setEditing(null);
@@ -343,7 +381,7 @@ export function AdminHospitals({ navigation }) {
   if (loading) {
     return (
       <View style={scr.root}>
-        <Header title="Hospital Locator Data" onBack={() => navigation.goBack()} />
+        <Header title="Hospital Locator Data" onBack={() => goBackSafe(navigation)} />
         <View style={scr.center}><ActivityIndicator color="#e74c3c" /></View>
       </View>
     );
@@ -351,7 +389,7 @@ export function AdminHospitals({ navigation }) {
 
   return (
     <View style={scr.root}>
-      <Header title="Hospital Locator Data" onBack={() => navigation.goBack()} />
+      <Header title="Hospital Locator Data" onBack={() => goBackSafe(navigation)} />
 
       <View style={scr.formBox}>
         <Text style={scr.formTitle}>Add New Emergency Facility</Text>
@@ -469,7 +507,7 @@ export function AdminChatbot({ navigation }) {
   if (loading) {
     return (
       <View style={scr.root}>
-        <Header title="AI Chatbot Responses" onBack={() => navigation.goBack()} />
+        <Header title="AI Chatbot Responses" onBack={() => goBackSafe(navigation)} />
         <View style={scr.center}><ActivityIndicator color="#e74c3c" /></View>
       </View>
     );
@@ -477,7 +515,7 @@ export function AdminChatbot({ navigation }) {
 
   return (
     <View style={scr.root}>
-      <Header title="AI Chatbot Knowledge Base" onBack={() => navigation.goBack()} />
+      <Header title="AI Chatbot Knowledge Base" onBack={() => goBackSafe(navigation)} />
       <View style={scr.formBox}>
         <Text style={scr.formTitle}>Add Keyword-Triggered Response</Text>
         <TextInput style={scr.input} placeholder="Intent (e.g. cpr_steps)" placeholderTextColor="#94a3b8" value={intent} onChangeText={setIntent} autoCapitalize="none" />
@@ -552,7 +590,7 @@ export function AdminUsers({ navigation }) {
   if (loading) {
     return (
       <View style={scr.root}>
-        <Header title="User Management" onBack={() => navigation.goBack()} />
+        <Header title="User Management" onBack={() => goBackSafe(navigation)} />
         <View style={scr.center}><ActivityIndicator color="#e74c3c" /></View>
       </View>
     );
@@ -560,7 +598,7 @@ export function AdminUsers({ navigation }) {
 
   return (
     <View style={scr.root}>
-      <Header title="User Account Management" onBack={() => navigation.goBack()} />
+      <Header title="User Account Management" onBack={() => goBackSafe(navigation)} />
       <ScrollView contentContainerStyle={scr.pad}>
         <Text style={scr.note}>Total Registered Accounts: {users.length}</Text>
         {users.length === 0 ? (
@@ -602,8 +640,7 @@ export function AdminHotlines({ navigation }) {
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Edit state
-  const [editing, setEditing] = useState(null); // { _id, name, number, description } or null
+  const [editing, setEditing] = useState(null);
   const [editSaving, setEditSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -698,7 +735,7 @@ export function AdminHotlines({ navigation }) {
   if (loading) {
     return (
       <View style={scr.root}>
-        <Header title="Emergency Hotlines" onBack={() => navigation.goBack()} />
+        <Header title="Emergency Hotlines" onBack={() => goBackSafe(navigation)} />
         <View style={scr.center}><ActivityIndicator color="#e74c3c" /></View>
       </View>
     );
@@ -706,7 +743,7 @@ export function AdminHotlines({ navigation }) {
 
   return (
     <View style={scr.root}>
-      <Header title="Emergency Hotlines" onBack={() => navigation.goBack()} />
+      <Header title="Emergency Hotlines" onBack={() => goBackSafe(navigation)} />
 
       <View style={scr.formBox}>
         <Text style={scr.formTitle}>Add One-Tap Emergency Hotline</Text>
@@ -808,7 +845,7 @@ export function AdminSettings({ navigation }) {
   if (loading) {
     return (
       <View style={scr.root}>
-        <Header title="System Settings" onBack={() => navigation.goBack()} />
+        <Header title="System Settings" onBack={() => goBackSafe(navigation)} />
         <View style={scr.center}><ActivityIndicator color="#e74c3c" /></View>
       </View>
     );
@@ -816,7 +853,7 @@ export function AdminSettings({ navigation }) {
 
   return (
     <View style={scr.root}>
-      <Header title="Global System Configurations" onBack={() => navigation.goBack()} />
+      <Header title="Global System Configurations" onBack={() => goBackSafe(navigation)} />
       <ScrollView contentContainerStyle={scr.pad}>
         <Text style={scr.note}>Global parameters managed by system administrators</Text>
         {settings.length === 0 ? (
@@ -854,9 +891,22 @@ const scr = StyleSheet.create({
   empty: { textAlign: 'center', color: '#94a3b8', marginTop: 40, fontSize: 13.5, fontStyle: 'italic' },
   note: { fontSize: 11.5, color: '#64748b', marginBottom: 12, marginLeft: 2, fontWeight: '600' },
 
+  // Reports filter buttons
+  filterRow: { flexDirection: 'row', gap: 8 },
+  filterBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#fff' },
+  filterBtnOn: { borderColor: '#e74c3c' },
+  filterTxt: { fontSize: 12.5, fontWeight: '700', color: '#64748b' },
+  filterTxtOn: { color: '#e74c3c' },
+
+  // Usage analytics row (icon has no background)
+  usageRow: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 14,
+    padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#e2e8f0',
+  },
+
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
   badgeTxt: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.3 },
-  views: { fontSize: 12.5, fontWeight: '900', color: '#7f8c8d' },
+  views: { fontSize: 12.5, fontWeight: '900', color: '#2980b9' },
 
   rowBtns: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   editBtn: { width: 34, height: 34, borderRadius: 9, backgroundColor: '#e9f7ef', justifyContent: 'center', alignItems: 'center' },
@@ -873,7 +923,6 @@ const scr = StyleSheet.create({
   addBtn: { backgroundColor: '#0f172a', borderRadius: 10, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   addBtnTxt: { color: '#fff', fontWeight: '800', fontSize: 13.5 },
 
-  // Edit sheet
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.6)', justifyContent: 'center', padding: 18 },
   modalBox: { backgroundColor: '#fff', borderRadius: 18, padding: 18 },
   modalHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },

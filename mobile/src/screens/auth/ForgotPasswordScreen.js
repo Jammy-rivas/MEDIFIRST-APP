@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useDispatch } from 'react-redux';
+import { setGuestMode } from '../../store/authSlice';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   KeyboardAvoidingView, Platform, ActivityIndicator, ScrollView, Linking
@@ -7,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { forgotPassword, verifyResetCode, resetPasswordWithCode } from '../../api/authApi';
 
 export default function ForgotPasswordScreen({ navigation }) {
+  const dispatch = useDispatch();
   // step: 0 = email, 1 = verification code, 2 = new password, 3 = done
   const [step, setStep]         = useState(0);
   const [email, setEmail]       = useState('');
@@ -85,7 +88,13 @@ export default function ForgotPasswordScreen({ navigation }) {
         <View style={styles.header}>
           <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%', marginBottom: 16 }}>
             <TouchableOpacity
-              onPress={() => navigation.goBack()}
+              onPress={() => {
+                if (navigation.canGoBack()) {
+                  navigation.goBack();
+                } else {
+                  dispatch(setGuestMode());
+                }
+              }}
               style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', marginRight: 10 }}
               activeOpacity={0.8}
             >
@@ -104,7 +113,7 @@ export default function ForgotPasswordScreen({ navigation }) {
           </View>
 
           {/* Step dots */}
-          <View style={styles.dotsRow}>
+          <View style={[styles.dotsRow, { alignSelf: 'center' }]}>
             {[0, 1, 2].map(i => (
               <View key={i} style={[styles.dot, i <= Math.min(step, 2) && styles.dotActive]} />
             ))}
@@ -277,23 +286,28 @@ export default function ForgotPasswordScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  root:   { flex: 1, backgroundColor: '#e74c3c' },
-  scroll: { flexGrow: 1, backgroundColor: '#e74c3c' },
+  root:   { flex: 1, backgroundColor: '#fff' },
+  scroll: { flexGrow: 1, backgroundColor: '#fff' },
 
   header: {
-    alignItems: 'center',
-    paddingTop: 70,
-    paddingHorizontal: 24,
-    paddingBottom: 30,
+    backgroundColor: '#e74c3c',
+    paddingTop: 30,
+    paddingHorizontal: 14,
+    paddingBottom: 16,
+    elevation: 6,
+    shadowColor: '#c0392b',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
   },
   headerIcon: {
-    width: 62, height: 62, borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.35)',
-    justifyContent: 'center', alignItems: 'center', marginBottom: 16,
+    width: 56, height: 56, borderRadius: 28,
+    backgroundColor: 'rgba(255,255,255,0.25)',
+    borderWidth: 2, borderColor: 'rgba(255,255,255,0.4)',
+    justifyContent: 'center', alignItems: 'center', marginRight: 14,
   },
-  headerTitle: { fontSize: 22, fontWeight: '800', color: '#fff', marginBottom: 6, textAlign: 'center' },
-  headerSub:   { fontSize: 13, color: 'rgba(255,255,255,0.85)', textAlign: 'center', lineHeight: 19 },
+  headerTitle: { fontSize: 18, fontWeight: '900', color: '#fff', marginBottom: 2, textAlign: 'left', letterSpacing: 0.2 },
+  headerSub:   { fontSize: 13, color: 'rgba(255,255,255,0.85)', textAlign: 'left', lineHeight: 18 },
   dotsRow:     { flexDirection: 'row', gap: 7, marginTop: 18 },
   dot:         { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.35)' },
   dotActive:   { backgroundColor: '#fff' },
@@ -301,16 +315,14 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     backgroundColor: '#fff',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
     padding: 24,
-    paddingTop: 28,
+    paddingTop: 24,
   },
 
   errorBox:  { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fdecea', padding: 12, borderRadius: 10, marginBottom: 16, borderLeftWidth: 4, borderLeftColor: '#e74c3c' },
   errorText: { color: '#c0392b', fontSize: 13, flex: 1 },
 
-  label:    { fontSize: 13, fontWeight: '700', color: '#555', marginBottom: 8 },
+  label:    { fontSize: 13, fontWeight: '900', color: '#0f172a', marginBottom: 8, letterSpacing: 0.2 },
   inputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8f9fa', borderRadius: 12, marginBottom: 16, paddingHorizontal: 14, borderWidth: 1.5, borderColor: '#ececec' },
   inputIcon:{ marginRight: 10 },
   input:    { flex: 1, paddingVertical: 14, fontSize: 15, color: '#1a1a2e' },
@@ -333,6 +345,6 @@ const styles = StyleSheet.create({
 
   successWrap:  { alignItems: 'center', paddingTop: 16 },
   successIcon:  { width: 74, height: 74, borderRadius: 37, backgroundColor: '#27ae60', justifyContent: 'center', alignItems: 'center', marginBottom: 18 },
-  successTitle: { fontSize: 20, fontWeight: '800', color: '#1a1a2e', marginBottom: 6 },
+  successTitle: { fontSize: 20, fontWeight: '900', color: '#0f172a', marginBottom: 6, letterSpacing: 0.2 },
   successSub:   { fontSize: 13, color: '#888', textAlign: 'center', lineHeight: 19 },
 });

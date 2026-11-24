@@ -1,5 +1,5 @@
 import React from 'react';
-import { createStackNavigator } from '@react-navigation/stack';
+import { createStackNavigator, CardStyleInterpolators } from '@react-navigation/stack';
 import { useDispatch } from 'react-redux';
 import { TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,7 +16,14 @@ export default function AuthNavigator({ initialRouteName = 'Login' }) {
   const handleBackToGuest = () => dispatch(setGuestMode());
 
   return (
-    <Stack.Navigator initialRouteName={initialRouteName} screenOptions={{ headerShown: false }}>
+    <Stack.Navigator 
+      initialRouteName={initialRouteName} 
+      screenOptions={{ 
+        headerShown: false,
+        animationEnabled: false,
+        cardStyle: { backgroundColor: '#fff' }
+      }}
+    >
 
       {/* Login — no native header (screen has its own red header) */}
       <Stack.Screen
@@ -26,14 +33,7 @@ export default function AuthNavigator({ initialRouteName = 'Login' }) {
           headerShown: true,
           title: '',
           headerTransparent: true,
-          headerLeft: () => (
-            <TouchableOpacity
-              onPress={handleBackToGuest}
-              style={{ marginLeft: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' }}
-            >
-              <Ionicons name="arrow-back" size={22} color="#fff" />
-            </TouchableOpacity>
-          ),
+          headerLeft: () => null,
         }}
       />
 
@@ -45,14 +45,7 @@ export default function AuthNavigator({ initialRouteName = 'Login' }) {
           headerShown: true,
           title: '',
           headerTransparent: true,
-          headerLeft: ({ navigation: nav }) => (
-            <TouchableOpacity
-              onPress={handleBackToGuest}
-              style={{ marginLeft: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' }}
-            >
-              <Ionicons name="arrow-back" size={22} color="#fff" />
-            </TouchableOpacity>
-          ),
+          headerLeft: () => null,
         }}
       />
 
@@ -60,19 +53,12 @@ export default function AuthNavigator({ initialRouteName = 'Login' }) {
       <Stack.Screen
         name="ForgotPassword"
         component={ForgotPasswordScreen}
-        options={({ navigation }) => ({
+        options={{
           headerShown: true,
           title: '',
           headerTransparent: true,
-          headerLeft: () => (
-            <TouchableOpacity
-              onPress={() => navigation.goBack()}
-              style={{ marginLeft: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' }}
-            >
-              <Ionicons name="arrow-back" size={22} color="#fff" />
-            </TouchableOpacity>
-          ),
-        })}
+          headerLeft: () => null,
+        }}
       />
 
     </Stack.Navigator>

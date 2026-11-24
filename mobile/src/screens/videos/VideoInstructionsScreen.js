@@ -250,8 +250,6 @@ function VideoPlayer({ selectedVideo, onClose }) {
       {/* ── INFO ── */}
       <ScrollView style={vS.infoScroll} showsVerticalScrollIndicator={false}>
         <View style={vS.infoBox}>
-          <Text style={vS.catText}>{selectedVideo.category?.toUpperCase()}</Text>
-
           <Text style={vS.infoTitle}>{selectedVideo.title}</Text>
 
           <View style={vS.durationRow}>
@@ -365,8 +363,10 @@ export default function VideoInstructionsScreen({ route, navigation }) {
                 onPress={() => setSelectedVideo(video)}
                 activeOpacity={0.75}
               >
+                <View style={styles.videoIconContainer}>
+                  <Ionicons name="play-circle" size={22} color="#0f172a" />
+                </View>
                 <View style={styles.rowText}>
-                  <Text style={styles.catText}>{video.category.toUpperCase()}</Text>
                   <Text style={styles.cardTitle} numberOfLines={2}>{video.title}</Text>
                   <Text style={styles.cardDesc} numberOfLines={2}>{video.description}</Text>
                   <View style={styles.durationRow}>
@@ -408,8 +408,16 @@ const styles = StyleSheet.create({
   headerBackBtn: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center' },
 
   sectionRow:   { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8 },
-  sectionTitle: { fontSize: 12, fontWeight: '800', color: RED, letterSpacing: 1, textTransform: 'uppercase' },
+  sectionTitle: { fontSize: 13, fontWeight: '800', color: '#0f172a', letterSpacing: 0.5 },
   sectionSub:   { fontSize: 12, color: MUTED, marginTop: 4 },
+
+  videoIconContainer: {
+    width: 36,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
 
   card: {
     backgroundColor: CARD_BG,

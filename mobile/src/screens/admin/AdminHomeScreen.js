@@ -549,8 +549,8 @@ const s = StyleSheet.create({
   menuRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 13, gap: 12 },
   menuIcon: { width: 22, textAlign: 'center' },
   divider: { height: 1, backgroundColor: '#f1f5f9', marginLeft: 48 },
-  menuTitle: { fontSize: 13.5, fontWeight: '700', color: '#1a1a2e' },
-  menuSub: { fontSize: 11, color: '#64748b', marginTop: 2 },
+  menuTitle: { fontSize: 15, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
+  menuSub: { fontSize: 13, color: '#0f172a', fontWeight: '500', marginTop: 2 },
 
   rowItem: {
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12,

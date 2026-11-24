@@ -8,39 +8,39 @@ import { Ionicons } from '@expo/vector-icons';
 const SOURCES = [
   {
     category: 'CPR & Cardiac Arrest',
-    items: [{ title: 'WikiHow — How to Perform CPR on an Adult, Child, Baby', url: 'https://www.wikihow.com/Perform-CPR' }],
+    items: [{ title: ' — How to Perform CPR on an Adult, Child, Baby', url: '' }],
   },
   {
     category: 'Choking',
-    items: [{ title: 'WikiHow — How to Help a Choking Victim', url: 'https://www.wikihow.com/Help-a-Choking-Victim' }],
+    items: [{ title: ' — How to Help a Choking Victim', url: '' }],
   },
   {
     category: 'Burns & Wounds',
-    items: [{ title: 'WikiHow — How to Treat a Burn', url: 'https://www.wikihow.com/Treat-a-Burn' }],
+    items: [{ title: ' — How to Treat a Burn', url: '' }],
   },
   {
     category: 'Bleeding & Wounds',
-    items: [{ title: 'WikiHow — How to Stop a Cut from Bleeding', url: 'https://www.wikihow.com/Stop-Bleeding' }],
+    items: [{ title: ' — How to Stop a Cut from Bleeding', url: '' }],
   },
   {
     category: 'Fractures & Broken Bones',
-    items: [{ title: 'WikiHow — How to Treat a Broken Foot', url: 'https://www.wikihow.com/Treat-a-Foot-Fracture' }],
+    items: [{ title: ' — How to Treat a Broken Foot', url: '' }],
   },
   {
     category: 'Seizures',
-    items: [{ title: 'WikiHow — How to Help Someone Having a Seizure', url: 'https://www.wikihow.com/Stop-a-Seizure' }],
+    items: [{ title: ' — How to Help Someone Having a Seizure', url: '' }],
   },
   {
     category: 'Stroke',
-    items: [{ title: 'WikiHow — How to Recognize a Stroke', url: 'https://www.wikihow.com/Identify-if-Someone-Had-a-Stroke' }],
+    items: [{ title: ' — How to Recognize a Stroke', url: '' }],
   },
   {
     category: 'Heat Stroke',
-    items: [{ title: 'Red Cross — Extreme Heat Safety', url: 'https://www.redcross.org/get-help/how-to-prepare-for-emergencies/types-of-emergencies/extreme-heat-safety/heat-check.html' }],
+    items: [{ title: 'Red Cross — Extreme Heat Safety', url: '' }],
   },
   {
     category: 'Poisoning',
-    items: [{ title: 'WikiHow — How to Treat Poisoning', url: 'https://www.wikihow.com/Treat-Poisoning' }],
+    items: [{ title: ' — How to Treat Poisoning', url: '' }],
   },
   {
     category: 'Hospital & Emergency Locator',
@@ -52,8 +52,8 @@ const SOURCES = [
   {
     category: 'AI Assistant',
     items: [
-      { title: 'Groq AI — LLaMA 3.3 Model', url: 'https://console.groq.com' },
-      { title: 'Meta LLaMA 3 — Open Source LLM', url: 'https://ai.meta.com/llama/' },
+      { title: 'Groq AI — ', url: 'https://console.groq.com' },
+      { title: ' — Open Source LLM', url: '' },
     ],
   },
   {
@@ -73,19 +73,26 @@ export default function SourcesScreen({ navigation }) {
 
       <SafeAreaView edges={['top']} style={s.safeArea}>
         <View style={s.header}>
-          <View>
-            <Text style={s.headerTitle}>Sources & References</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <TouchableOpacity 
+              onPress={() => {
+                if (navigation.canGoBack()) {
+                  navigation.goBack();
+                } else {
+                  navigation.navigate('Home');
+                }
+              }} 
+              activeOpacity={0.7}
+              style={{ marginRight: 12, padding: 2 }}
+            >
+              <Ionicons name="chevron-back" size={24} color="#fff" />
+            </TouchableOpacity>
+            <View>
+              <Text style={s.headerTitle}>Sources & References</Text>
+            </View>
           </View>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={s.closeBtn} activeOpacity={0.8}>
-            <Ionicons name="close" size={22} color="#fff" />
-          </TouchableOpacity>
         </View>
       </SafeAreaView>
-
-      <View style={s.disclaimer}>
-        <Ionicons name="warning" size={14} color="#856404" />
-        <Text style={s.disclaimerText}>MediFirst provides general first aid guidance only. Always consult a medical professional for emergencies.</Text>
-      </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.scrollContent}>
         {SOURCES.map((section) => (
@@ -104,12 +111,6 @@ export default function SourcesScreen({ navigation }) {
             ))}
           </View>
         ))}
-
-        <View style={s.appInfo}>
-          <Text style={s.appInfoTitle}>MediFirst — First Aid Assistant</Text>
-          <Text style={s.appInfoText}>Version 1.0.0 · Built for emergency preparedness</Text>
-          <Text style={s.appInfoText}>© 2026 MediFirst Team. All rights reserved.</Text>
-        </View>
       </ScrollView>
     </View>
   );
@@ -142,25 +143,10 @@ const s = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '800',
+    fontWeight: '900',
     color: '#fff',
+    letterSpacing: 0.2,
 
-  },
-  disclaimer: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: '#fef9e7',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#fef0c0',
-  },
-  disclaimerText: {
-    flex: 1,
-    fontSize: 12.5,
-    color: '#856404',
-    lineHeight: 16,
   },
   scrollContent: {
     padding: 16,
@@ -174,7 +160,7 @@ const s = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '900',
     color: '#555',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -208,26 +194,5 @@ const s = StyleSheet.create({
     color: '#333',
     fontWeight: '500',
     flex: 1,
-  },
-  appInfo: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginTop: 10,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#eee',
-  },
-  appInfoTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1a1a2e',
-    marginBottom: 4,
-  },
-  appInfoText: {
-    fontSize: 11,
-    color: '#888',
-    marginTop: 2,
-    textAlign: 'center',
   },
 });

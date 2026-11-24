@@ -23,9 +23,9 @@ export default function MedicalScreen() {
   const handleSave = async () => {
     try {
       await saveMedical();
-      Alert.alert('Success', 'Medical profile updated successfully.');
+      Alert.alert('Medical Profile Updated', 'Your medical information has been successfully saved.');
     } catch {
-      Alert.alert('Error', 'Failed to save medical information.');
+      // Handled in context
     }
   };
 
@@ -113,9 +113,7 @@ export default function MedicalScreen() {
               ) : allergyList.length > 0 ? (
                 <View style={s.tagWrap}>
                   {allergyList.map((a, i) => (
-                    <View key={i} style={[s.tag, { backgroundColor: '#f1f5f9', borderColor: '#e2e8f0' }]}>
-                      <Text style={[s.tagTxt, { color: '#1a1a2e' }]}>{a}</Text>
-                    </View>
+                    <Text key={i} style={s.plainTag}>• {a}</Text>
                   ))}
                 </View>
               ) : (
@@ -145,9 +143,7 @@ export default function MedicalScreen() {
               ) : condList.length > 0 ? (
                 <View style={s.tagWrap}>
                   {condList.map((c, i) => (
-                    <View key={i} style={[s.tag, { backgroundColor: '#f1f5f9', borderColor: '#e2e8f0' }]}>
-                      <Text style={[s.tagTxt, { color: '#1a1a2e' }]}>{c}</Text>
-                    </View>
+                    <Text key={i} style={s.plainTag}>• {c}</Text>
                   ))}
                 </View>
               ) : (
@@ -174,7 +170,7 @@ export default function MedicalScreen() {
         <View style={s.tipsCard}>
           <View style={s.tipsHeader}>
             <View style={s.tipsHeaderIcon}>
-              <Ionicons name="bulb" size={18} color="#f39c12" />
+              <Ionicons name="bulb" size={18} color="#f59e0b" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.tipsTitle}>Personalized Health Tips</Text>
@@ -184,40 +180,36 @@ export default function MedicalScreen() {
 
           {allergyList.length > 0 && (
             <View style={s.tipItem}>
-              <View style={s.tipDot} />
               <View style={{ flex: 1 }}>
-                <Text style={s.tipBold}>Allergies Alert:</Text>
-                <Text style={s.tipText}>You have {allergyList.length} recorded allerg{allergyList.length === 1 ? 'y' : 'ies'}. Always inform healthcare providers and check medicine labels.</Text>
+                <Text style={s.tipBold}>Allergies Alert</Text>
+                <Text style={s.tipText}>You have {allergyList.length} recorded allerg{allergyList.length === 1 ? 'y' : 'ies'}. Always inform healthcare providers and check medicine labels</Text>
               </View>
             </View>
           )}
 
           {condList.length > 0 && (
             <View style={s.tipItem}>
-              <View style={s.tipDot} />
               <View style={{ flex: 1 }}>
-                <Text style={s.tipBold}>Medical Conditions:</Text>
-                <Text style={s.tipText}>Keep medications accessible and know your condition's emergency symptoms. Share this profile with emergency contacts.</Text>
+                <Text style={s.tipBold}>Medical Conditions</Text>
+                <Text style={s.tipText}>Keep medications accessible and know your condition's emergency symptoms. Share this profile with emergency contacts</Text>
               </View>
             </View>
           )}
 
           {bloodType && bloodType !== 'Unknown' && (
             <View style={s.tipItem}>
-              <View style={s.tipDot} />
               <View style={{ flex: 1 }}>
-                <Text style={s.tipBold}>Blood Type {bloodType}:</Text>
-                <Text style={s.tipText}>In emergencies, medical staff will use your blood type for transfusions. Wear a medical alert ID if necessary.</Text>
+                <Text style={s.tipBold}>Blood Type {bloodType}</Text>
+                <Text style={s.tipText}>In emergencies, medical staff will use your blood type for transfusions. Wear a medical alert ID if necessary</Text>
               </View>
             </View>
           )}
 
           {allergyList.length === 0 && condList.length === 0 && (!bloodType || bloodType === 'Unknown') && (
             <View style={s.tipItem}>
-              <View style={s.tipDot} />
               <View style={{ flex: 1 }}>
-                <Text style={s.tipBold}>Complete Your Profile:</Text>
-                <Text style={s.tipText}>Add your blood type, allergies, and medical conditions so MediFirst can provide tailored first-aid guidance.</Text>
+                <Text style={s.tipBold}>Complete Your Profile</Text>
+                <Text style={s.tipText}>Add your blood type, allergies, and medical conditions so MediFirst can provide tailored first-aid guidance</Text>
               </View>
             </View>
           )}
@@ -235,7 +227,7 @@ const s = StyleSheet.create({
   scrollPad:   { padding: 12, paddingTop: 16 },
   
   secHeader:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginBottom: 12 },
-  secLabel:    { fontSize: 15, fontWeight: '800', color: '#1a1a2e' },
+  secLabel:    { fontSize: 15, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
   editToggle:  { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#e2e8f0', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10 },
   editToggleOn:{ backgroundColor: '#e74c3c' },
   editToggleTxt:{ fontSize: 12, fontWeight: '700', color: '#475569' },
@@ -247,8 +239,8 @@ const s = StyleSheet.create({
   medicalRow:     { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 16, paddingVertical: 15, gap: 14 },
   medicalRowIcon: { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   medicalRowBody: { flex: 1 },
-  medicalRowTitle:{ fontSize: 14, fontWeight: '700', color: '#1a1a2e', marginBottom: 4 },
-  medicalRowValue:{ fontSize: 15, fontWeight: '800', color: '#1a1a2e' },
+  medicalRowTitle:{ fontSize: 15, fontWeight: '900', color: '#0f172a', marginBottom: 4, letterSpacing: 0.2 },
+  medicalRowValue:{ fontSize: 15, fontWeight: '800', color: '#0f172a' },
   medicalRowHint: { fontSize: 11, fontWeight: '500', color: '#999' },
   medicalDivider: { height: 1, backgroundColor: '#f1f5f9', marginHorizontal: 16 },
   
@@ -259,21 +251,20 @@ const s = StyleSheet.create({
   btChipTxtOn: { color: '#fff' },
   
   textArea:    { backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0', padding: 12, fontSize: 13.5, color: '#1e293b', minHeight: 65, textAlignVertical: 'top', marginTop: 4 },
-  tagWrap:     { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  tag:         { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
-  tagTxt:      { fontSize: 12, fontWeight: '700' },
+  tagWrap:     { flexDirection: 'column', gap: 3, marginTop: 2 },
+  plainTag:    { fontSize: 13.5, color: '#1a1a2e', fontWeight: '500' },
   nilTxt:      { fontSize: 13, color: '#94a3b8', fontStyle: 'italic' },
   
   saveBtn:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#e74c3c', borderRadius: 14, paddingVertical: 14, elevation: 3, shadowColor: '#c0392b', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 4, marginBottom: 14 },
   saveBtnTxt:  { fontSize: 15, fontWeight: '800', color: '#fff', letterSpacing: 0.3 },
   
   tipsCard:    { backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden', marginBottom: 12, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 6, borderWidth: 1, borderColor: '#f0f0f0' },
-  tipsHeader:  { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 12, backgroundColor: '#fef9e7', borderBottomWidth: 1, borderBottomColor: '#fde9c2' },
-  tipsHeaderIcon: { width: 38, height: 38, borderRadius: 10, backgroundColor: '#fef5e7', justifyContent: 'center', alignItems: 'center' },
-  tipsTitle:   { fontSize: 15, fontWeight: '800', color: '#1a1a2e', marginBottom: 1 },
-  tipsSub:     { fontSize: 11, color: '#d97706', fontWeight: '700', letterSpacing: 0.3 },
+  tipsHeader:  { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  tipsHeaderIcon: { width: 38, height: 38, justifyContent: 'center', alignItems: 'center' },
+  tipsTitle:   { fontSize: 15, fontWeight: '900', color: '#0f172a', marginBottom: 1, letterSpacing: 0.2 },
+  tipsSub:     { fontSize: 11, color: '#64748b', fontWeight: '700', letterSpacing: 0.3 },
   tipItem:     { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 16, paddingVertical: 13, gap: 12, borderBottomWidth: 1, borderBottomColor: '#f8fafc' },
-  tipDot:      { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#f59e0b', marginTop: 7 },
-  tipBold:     { fontSize: 13.5, fontWeight: '700', color: '#1a1a2e', marginBottom: 3 },
-  tipText:     { fontSize: 12.5, lineHeight: 18, color: '#475569' },
+  tipDot:      { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#cbd5e1', marginTop: 7 },
+  tipBold:     { fontSize: 13.5, fontWeight: '900', color: '#0f172a', marginBottom: 3, letterSpacing: 0.2 },
+  tipText:     { fontSize: 13, lineHeight: 18, color: '#0f172a', fontWeight: '500' },
 });

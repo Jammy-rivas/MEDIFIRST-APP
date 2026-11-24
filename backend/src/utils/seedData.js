@@ -19,9 +19,6 @@ const guides = [
       { stepNumber: 4, title: 'Elevate the Burn', description: 'Elevate the burned area above heart level if possible. Cover with clean, non-fluffy material like plastic wrap.' },
       { stepNumber: 5, title: 'Watch for Shock', description: 'Watch for weak pulse, low blood pressure, clammy skin, disorientation. Get medical attention immediately.' }
     ],
-    warnings: ['Never use butter, toothpaste, or ice on burns', 'Do not remove clothing stuck to the burn', 'Do not use fluffy cotton material to cover burns'],
-    whenToCallEmergency: ['Burn is larger than 3 inches', 'Burn involves face, hands, feet, or genitals', 'Burn is deep, white, or charred (3rd degree)', 'Chemical or electrical burn'],
-    tags: ['burns', 'fire', 'heat', 'scald'],
     isOfflineAvailable: true
   },
   {
@@ -41,9 +38,6 @@ const guides = [
       { stepNumber: 9, title: 'Administer help if the person falls unconscious', description: 'If the person falls unconscious, administer help as appropriate.' },
       { stepNumber: 10, title: 'Consult a physician', description: 'Consult a physician if the person continues to have difficulty breathing or if you have any concerns about their condition.' }
     ],
-    warnings: ['Never do blind finger sweeps in the mouth', 'For pregnant women or obese individuals, use chest thrusts instead', 'Do not slap a choking person on the back while upright — bend them forward first'],
-    whenToCallEmergency: ['Person cannot breathe, speak, or cough', 'Person loses consciousness', 'Object cannot be dislodged after several attempts'],
-    tags: ['choking', 'airway', 'obstruction', 'heimlich'],
     isOfflineAvailable: true
   },
   {
@@ -60,9 +54,6 @@ const guides = [
       { stepNumber: 6, title: 'Open the airway and give rescue breaths (if trained)', description: 'Tilt the head back slightly and lift the chin. Pinch the nose shut and give 2 gentle breaths, watching for chest rise.' },
       { stepNumber: 7, title: 'Continue CPR cycles until emergency help arrives', description: 'Continue cycles of 30 chest compressions followed by 2 rescue breaths, or perform continuous hands-only chest compressions.' }
     ],
-    warnings: ['Do not stop CPR unless emergency services take over', 'Compressions may break ribs — this is normal and acceptable', 'Do not give rescue breaths if untrained — hands-only CPR is acceptable'],
-    whenToCallEmergency: ['Person is unresponsive', 'Person is not breathing normally', 'Person has no pulse'],
-    tags: ['cpr', 'cardiac arrest', 'resuscitation', 'emergency'],
     isOfflineAvailable: true
   },
   {
@@ -77,9 +68,6 @@ const guides = [
       { stepNumber: 4, title: 'Stop any bleeding and immobilize the fracture', description: 'Apply direct pressure to stop bleeding and immobilize the area with a splint or sling.' },
       { stepNumber: 5, title: 'Head to the emergency room', description: 'Get the person to a hospital or call emergency services for further evaluation and treatment.' }
     ],
-    warnings: ['Never try to straighten a broken bone', 'Do not move a person with suspected spinal injury', 'Open fractures are medical emergencies'],
-    whenToCallEmergency: ['Suspected spinal, neck, or head injury', 'Bone is visible through skin', 'Limb is numb, cold, or bluish below fracture', 'Person is unconscious'],
-    tags: ['fracture', 'broken bone', 'splint', 'injury'],
     isOfflineAvailable: true
   },
   {
@@ -93,9 +81,7 @@ const guides = [
       { stepNumber: 3, title: 'Cool down the person', description: 'Apply cool water, damp cloths, or ice packs to the neck, armpits, and groin.' },
       { stepNumber: 4, title: 'Call emergency services if needed', description: 'If the person is unconscious, confused, or has a high body temperature, call 911 immediately.' }
     ],
-    warnings: ['Never put anything in the mouth of an unconscious person', 'Do not give water or food until fully conscious', 'Never leave the person alone during or right after a heat stroke'],
-    whenToCallEmergency: ['Body temperature is over 104°F (40°C)', 'Person is unconscious or confused', 'Difficulty breathing', 'Person is pregnant or diabetic'],
-    tags: ['heat stroke', 'hyperthermia', 'overheating'],
+
     isOfflineAvailable: true
   },
   {
@@ -110,9 +96,6 @@ const guides = [
       { stepNumber: 4, title: 'Provide information to medical professionals', description: 'Tell them what substance was ingested, inhaled, or absorbed, and when it happened.' },
       { stepNumber: 5, title: 'Accompany the person to medical care', description: 'Stay with the person until they receive medical care and provide any necessary information to medical staff.' }
     ],
-    warnings: ['Never induce vomiting unless told to by Poison Control', 'Do not give anything to eat or drink', 'Do not leave the person alone'],
-    whenToCallEmergency: ['Person is unconscious or unresponsive', 'Person is having seizures', 'Severe difficulty breathing', 'Unknown substance was ingested'],
-    tags: ['poisoning', 'overdose', 'toxic'],
     isOfflineAvailable: true
   },
   {
@@ -127,9 +110,6 @@ const guides = [
       { stepNumber: 4, title: 'Time the Seizure', description: 'Note when the seizure starts and ends. More than 5 minutes is a medical emergency.' },
       { stepNumber: 5, title: 'Call Emergency Services if needed', description: 'If the seizure lasts more than 5 minutes or the person is injured, call 911 immediately.' }
     ],
-    warnings: ['Never put anything in the mouth of a person having a seizure', 'Do not give water or food until fully conscious', 'Never leave the person alone during or right after a seizure'],
-    whenToCallEmergency: ['Seizure lasts more than 5 minutes', 'Person does not regain consciousness', 'Person is injured during the seizure', 'It is a first seizure', 'Person is pregnant or diabetic'],
-    tags: ['seizure', 'epilepsy', 'convulsion'],
     isOfflineAvailable: true
   },
   {
@@ -144,9 +124,7 @@ const guides = [
       { stepNumber: 4, title: 'Apply Pressure Bandage', description: 'Wrap with a firm bandage. Do not remove original dressing if soaked — add more on top.' },
       { stepNumber: 5, title: 'Monitor for Shock', description: 'Watch for pale, cold skin, rapid pulse, and confusion.' }
     ],
-    warnings: ['Do not remove objects embedded in wounds', 'Do not remove a tourniquet once applied', 'Watch for signs of shock: pale skin, rapid breathing, confusion'],
-    whenToCallEmergency: ['Bleeding does not stop after 10 minutes of pressure', 'Blood is spurting from the wound', 'Person shows signs of shock', 'Wound is deep or has embedded object'],
-    tags: ['bleeding', 'wound', 'hemorrhage', 'first aid'],
+
     isOfflineAvailable: true
   },
   {
@@ -161,30 +139,27 @@ const guides = [
       { stepNumber: 4, title: 'Keep the person calm and still', description: 'Have them lie down with head slightly elevated. Do not give food or drink.' },
       { stepNumber: 5, title: 'Note the time of symptom onset', description: 'Record exactly when the symptoms began to assist hospital doctors with treatment.' }
     ],
-    warnings: ['Do not give aspirin or blood thinners unless directed by a doctor', 'Do not give food or drink to an unconscious or confused person', 'Do not delay seeking medical attention'],
-    whenToCallEmergency: ['Person shows signs of stroke (F.A.S.T symptoms)', 'Person is unconscious or unresponsive', 'Person has severe headache with no known cause', 'Person has sudden vision changes or difficulty speaking'],
-    tags: ['stroke', 'brain', 'fast', 'emergency'],
     isOfflineAvailable: true
   }
 ];
 
 async function seedDatabase() {
   try {
-    console.log('🔌 Connecting to MongoDB...');
+    console.log(' Connecting to MongoDB...');
     await mongoose.connect(MONGODB_URI);
-    console.log('✅ Connected to MongoDB');
+    console.log(' Connected to MongoDB');
 
     await FirstAidGuide.deleteMany({});
-    console.log('🗑️  Cleared existing guides');
+    console.log('  Cleared existing guides');
 
     await FirstAidGuide.insertMany(guides);
-    console.log(`✅ Seeded ${guides.length} first aid guides successfully!`);
-    console.log('\n📋 Guides added:');
-    guides.forEach(g => console.log(`   ✓ ${g.title}`));
-    console.log('\n🎉 Database ready!');
+    console.log(` Seeded ${guides.length} first aid guides successfully!`);
+    console.log('\n Guides added:');
+    guides.forEach(g => console.log(`    ${g.title}`));
+    console.log('\n Database ready!');
     process.exit(0);
   } catch (error) {
-    console.error('❌ Seeding failed:', error.message);
+    console.error(' Seeding failed:', error.message);
     process.exit(1);
   }
 }
