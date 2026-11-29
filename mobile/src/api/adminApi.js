@@ -16,6 +16,11 @@ export const setUserActive = async (id, isActive) => {
   return response.data;
 };
 
+export const deleteUser = async (id) => {
+  const response = await api.delete(`/admin/users/${id}`);
+  return response.data;
+};
+
 // ── Admin: Emergency Hotlines (CRUD) ──
 export const getAdminHotlines = async () => {
   const response = await api.get('/admin/hotlines');
@@ -87,6 +92,11 @@ export const getAdminReports = async () => {
   return response.data;
 };
 
+export const deleteAdminReport = async (id) => {
+  const response = await api.delete(`/admin/reports/${id}`);
+  return response.data;
+};
+
 // ── Admin: Activity logs ──
 export const getAdminActivity = async () => {
   const response = await api.get('/admin/activity');
@@ -136,22 +146,14 @@ export const deleteHospital = async (id) => {
 };
 
 // ── Chatbot responses (admin CRUD + public match) ──
-export const getChatbotResponses = async () => {
-  const response = await api.get('/chatbot/admin');
-  return response.data;
-};
+export const getChatbotResponses = async () =>
+  (await api.get('/admin/chatbot-responses')).data;
 
-export const createChatbotResponse = async (payload) => {
-  const response = await api.post('/chatbot/admin', payload);
-  return response.data;
-};
+export const createChatbotResponse = async (data) =>
+  (await api.post('/admin/chatbot-responses', data)).data;
 
-export const updateChatbotResponse = async (id, payload) => {
-  const response = await api.put(`/chatbot/admin/${id}`, payload);
-  return response.data;
-};
+export const updateChatbotResponse = async (id, data) =>
+  (await api.put(`/admin/chatbot-responses/${id}`, data)).data;
 
-export const deleteChatbotResponse = async (id) => {
-  const response = await api.delete(`/chatbot/admin/${id}`);
-  return response.data;
-};
+export const deleteChatbotResponse = async (id) =>
+  (await api.delete(`/admin/chatbot-responses/${id}`)).data;

@@ -6,11 +6,14 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import {
   getAdminActivity, getHospitals, createHospital, updateHospital, deleteHospital,
-  getChatbotResponses, createChatbotResponse, deleteChatbotResponse,
-  getAdminUsers, setUserActive, getAdminHotlines, createHotline, updateHotline, deleteHotline,
-  getSystemSettings, updateSystemSetting,
+  getChatbotResponses, createChatbotResponse, updateChatbotResponse, deleteChatbotResponse,
+  getAdminUsers, setUserActive, deleteUser, getAdminHotlines, createHotline, updateHotline, deleteHotline,
+  getSystemSettings, updateSystemSetting, deleteAdminReport,
 } from '../../api/adminApi';
 import AdminContentScreen from './AdminContentScreen';
+import api from '../../api/axiosConfig';
+import { LOCAL_GUIDES, normalizeCategory } from '../../data/guideCatalog';
+
 
 // Goes back if there is a previous screen, otherwise opens the Admin Home screen.
 const goBackSafe = (navigation) => {
@@ -28,11 +31,6 @@ const GUIDE_ICONS = {
   seizures: 'pulse',
   seizure: 'pulse',
   stroke: 'medkit',
-  heatstroke: 'thermometer',
-  heat_stroke: 'thermometer',
-  poisoning: 'skull',
-  'allergic-reaction': 'alert-circle',
-  general: 'medkit',
 };
 
 const CATEGORY_NAMES = {
@@ -44,11 +42,26 @@ const CATEGORY_NAMES = {
   seizures: 'Seizure',
   seizure: 'Seizure',
   stroke: 'Stroke',
-  heatstroke: 'Heat Stroke',
-  heat_stroke: 'Heat Stroke',
-  poisoning: 'Poisoning',
-  'allergic-reaction': 'Allergy',
-  general: 'General',
+};
+
+// User status rules (based on the last login, as described in the manuscript).
+const ACTIVE_DAYS = 30;
+
+const statusOf = (u) => {
+  if (u.isActive === false) return { label: 'Disabled', on: false };
+  if (!u.lastLogin) return { label: 'Never logged in', on: false };
+  const days = (Date.now() - new Date(u.lastLogin).getTime()) / 86400000;
+  return days <= ACTIVE_DAYS
+    ? { label: 'Active', on: true }
+    : { label: 'Inactive', on: false };
+};
+
+const timeAgo = (value) => {
+  if (!value) return 'never';
+  const d = Math.floor((Date.now() - new Date(value).getTime()) / 86400000);
+  if (d <= 0) return 'today';
+  if (d === 1) return '1 day ago';
+  return `${d} days ago`;
 };
 
 // ── Header ──
@@ -56,17 +69,24 @@ const Header = ({ title, onBack }) => (
   <SafeAreaView style={hStyles.bar} edges={['top']}>
     <StatusBar barStyle="light-content" backgroundColor="#0f172a" />
     {Platform.OS === 'android' && <View style={{ height: StatusBar.currentHeight || 0 }} />}
-    <TouchableOpacity onPress={onBack} style={hStyles.back} activeOpacity={0.8}>
-      <Ionicons name="chevron-back" size={20} color="#fff" />
-    </TouchableOpacity>
-    <Text style={hStyles.title}>{title}</Text>
-    <View style={{ width: 36 }} />
+    <View style={hStyles.row}>
+      <TouchableOpacity onPress={onBack} style={hStyles.back} hitSlop={10} activeOpacity={0.8}>
+        <Ionicons name="chevron-back" size={20} color="#fff" />
+      </TouchableOpacity>
+      <Text style={hStyles.title}>{title}</Text>
+      <View style={{ width: 36 }} />
+    </View>
   </SafeAreaView>
 );
 
 const hStyles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#0f172a', paddingBottom: 14, paddingHorizontal: 12 },
-  back: { width: 36, height: 36, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
+  bar: { backgroundColor: '#0f172a', paddingBottom: 14, paddingHorizontal: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingTop: 6 },
+  back: {
+    width: 36, height: 36, borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    justifyContent: 'center', alignItems: 'center',
+  },
   title: { flex: 1, textAlign: 'center', color: '#fff', fontSize: 16, fontWeight: '800' },
 });
 
@@ -93,7 +113,7 @@ const gStyles = StyleSheet.create({
   cardSub: { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18, marginTop: 2 },
 });
 
-// ── Edit sheet (used by hotlines and hospitals) ──
+// ── Edit sheet (used by hotlines, hospitals, and chatbot responses) ──
 function EditSheet({ visible, title, fields, onChange, onSave, onClose, saving }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -140,8 +160,35 @@ function EditSheet({ visible, title, fields, onChange, onSave, onClose, saving }
 const FILTERS = ['All', 'Concern', 'Feedback'];
 
 function ReportsScreen({ navigation, route }) {
-  const reports = route.params?.reports || [];
+  const [reports, setReports] = useState(route.params?.reports || []);
   const [filter, setFilter] = useState('All');
+
+  const handleDeleteReport = (item) => {
+    Alert.alert(
+      'Delete Report',
+      `Delete report "${item.subject || item.type || 'Report'}"?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const targetId = item._id || item.id;
+              if (targetId) {
+                const res = await deleteAdminReport(targetId);
+                console.log('Delete report response:', res);
+              }
+              setReports((prev) => prev.filter((r) => String(r._id || r.id || r) !== String(targetId)));
+            } catch (e) {
+              console.log('Delete report error:', e);
+              Alert.alert('Error', e.response?.data?.message || 'Failed to delete report.');
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const list = useMemo(() => {
     if (filter === 'Feedback') return reports.filter((r) => (r.type || '') === 'feedback');
@@ -151,12 +198,18 @@ function ReportsScreen({ navigation, route }) {
 
   return (
     <View style={scr.root}>
-      <Header title="Incident & Concern Reports" onBack={() => goBackSafe(navigation)} />
+      <Header title="User Feedback & Concerns" onBack={() => goBackSafe(navigation)} />
 
       <View style={scr.pad}>
         <View style={scr.filterRow}>
           {FILTERS.map((f) => {
             const on = filter === f;
+            const count =
+              f === 'All'
+                ? reports.length
+                : f === 'Feedback'
+                ? reports.filter((r) => (r.type || '') === 'feedback').length
+                : reports.filter((r) => (r.type || '') !== 'feedback').length;
             return (
               <TouchableOpacity
                 key={f}
@@ -164,7 +217,9 @@ function ReportsScreen({ navigation, route }) {
                 onPress={() => setFilter(f)}
                 activeOpacity={0.8}
               >
-                <Text style={[scr.filterTxt, on && scr.filterTxtOn]}>{f}</Text>
+                <Text style={[scr.filterTxt, on && scr.filterTxtOn]}>
+                  {f} ({count})
+                </Text>
               </TouchableOpacity>
             );
           })}
@@ -175,26 +230,46 @@ function ReportsScreen({ navigation, route }) {
         {list.length === 0 ? (
           <Text style={scr.empty}>No {filter === 'All' ? '' : filter.toLowerCase() + ' '}reports yet.</Text>
         ) : (
-          list.map((r, i) => {
-            const isFeedback = (r.type || '') === 'feedback';
-            return (
-              <Card
-                key={r._id || i}
-                icon={isFeedback ? 'chatbox-ellipses' : 'document-text'}
-                iconColor={isFeedback ? '#f39c12' : '#8e44ad'}
-                iconBg={isFeedback ? '#fef9e7' : '#f5eef8'}
-                title={r.subject || r.type || 'Report'}
-                subtitle={`${r.type || 'General'} · ${r.message || ''}`}
-                right={
-                  <View style={[scr.badge, { backgroundColor: r.status === 'new' ? '#fdecea' : '#e9f7ef' }]}>
-                    <Text style={[scr.badgeTxt, { color: r.status === 'new' ? '#e74c3c' : '#27ae60' }]}>
-                      {r.status || 'new'}
-                    </Text>
+          <View style={{ backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e2e8f0', overflow: 'hidden' }}>
+            {list.map((r, i) => {
+              const isFeedback = (r.type || '') === 'feedback';
+              const dateStr = r.createdAt ? new Date(r.createdAt).toLocaleDateString() : '';
+              return (
+                <React.Fragment key={r._id || i}>
+                  {i > 0 && <View style={{ height: 1, backgroundColor: '#e2e8f0' }} />}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', padding: 14 }}>
+                    <View style={{ marginRight: 12 }}>
+                      <Ionicons name={isFeedback ? 'chatbox-ellipses' : 'document-text'} size={22} color={isFeedback ? '#f39c12' : '#8e44ad'} />
+                    </View>
+                    <View style={{ flex: 1, marginRight: 8 }}>
+                      <Text style={[scr.cardTitle, { fontSize: 15, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 }]} numberOfLines={1}>{r.subject || r.type || 'Report'}</Text>
+                      {r.rating ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2, marginBottom: 2 }}>
+                          {[1, 2, 3, 4, 5].map((st) => (
+                            <Ionicons key={st} name={st <= r.rating ? 'star' : 'star-outline'} size={13} color={st <= r.rating ? '#f39c12' : '#cbd5e1'} />
+                          ))}
+                          <Text style={{ fontSize: 11, color: '#f39c12', fontWeight: '700', marginLeft: 4 }}>{r.rating}/5</Text>
+                        </View>
+                      ) : null}
+                      <Text style={[scr.cardDesc, { fontSize: 13, fontWeight: '500', color: '#0f172a', lineHeight: 18, marginTop: 2 }]} numberOfLines={2}>{r.message || ''}</Text>
+                      {dateStr ? <Text style={{ fontSize: 11, color: '#64748b', marginTop: 3, fontWeight: '500' }}>{dateStr}</Text> : null}
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={{ fontSize: 11, color: '#64748b', fontWeight: '600' }}>{r.status || 'new'}</Text>
+                      <TouchableOpacity
+                        onPress={() => handleDeleteReport(r)}
+                        style={{ padding: 6 }}
+                        hitSlop={10}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons name="trash-outline" size={16} color="#e74c3c" />
+                      </TouchableOpacity>
+                    </View>
                   </View>
-                }
-              />
-            );
-          })
+                </React.Fragment>
+              );
+            })}
+          </View>
         )}
       </ScrollView>
     </View>
@@ -211,31 +286,57 @@ export function AdminConcerns(props) {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// 2. FIRST-AID USAGE ANALYTICS (icons match the guides)
+// 2. FIRST-AID USAGE ANALYTICS (7 guides, from the guide catalog)
 // ════════════════════════════════════════════════════════════════════════════
-export function AdminUsage({ navigation, route }) {
-  const guides = route.params?.guides || [];
-  const sorted = [...guides].sort((a, b) => (b.viewCount || 0) - (a.viewCount || 0));
+export function AdminUsage({ navigation }) {
+  const [views, setViews] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const res = await api.get('/admin/guide-views');
+        if (alive) setViews(res.data?.views || []);
+      } catch {
+        /* keep zero counts if the server is unreachable */
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  // One row per built-in guide (7 rows). Views of any published guide in the same category count toward that row.
+  const rows = useMemo(() => {
+    const totals = {};
+    views.forEach((v) => {
+      const key = normalizeCategory(v.category || '');
+      if (key) totals[key] = (totals[key] || 0) + (v.count || 0);
+    });
+    return LOCAL_GUIDES
+      .map((g) => ({ ...g, views: totals[normalizeCategory(g.category)] || 0 }))
+      .sort((a, b) => b.views - a.views || (a.title || '').localeCompare(b.title || ''));
+  }, [views]);
 
   return (
     <View style={scr.root}>
       <Header title="First-Aid Usage Analytics" onBack={() => goBackSafe(navigation)} />
       <ScrollView contentContainerStyle={scr.pad}>
-        {sorted.length === 0 ? (
-          <Text style={scr.empty}>No usage data available.</Text>
+        {loading ? (
+          <View style={scr.center}><ActivityIndicator color="#e74c3c" /></View>
         ) : (
-          sorted.map((g, i) => {
-            const key = String(g.category || '').toLowerCase();
+          rows.map((g) => {
+            const key = normalizeCategory(g.category);
             const icon = GUIDE_ICONS[key] || 'medical';
-            const catName = CATEGORY_NAMES[key] || g.category || 'General';
             return (
-              <View key={g._id || i} style={scr.usageRow}>
+              <View key={g._id} style={scr.usageRow}>
                 <Ionicons name={icon} size={22} color="#e74c3c" />
                 <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
                   <Text style={gStyles.cardTitle} numberOfLines={1}>{g.title}</Text>
-                  <Text style={gStyles.cardSub}>{catName}</Text>
+                  <Text style={gStyles.cardSub}>{CATEGORY_NAMES[key] || g.category}</Text>
                 </View>
-                <Text style={scr.views}>{g.viewCount || 0} views</Text>
+                <Text style={scr.views}>{g.views} {g.views === 1 ? 'view' : 'views'}</Text>
               </View>
             );
           })
@@ -390,6 +491,9 @@ export function AdminHospitals({ navigation }) {
   return (
     <View style={scr.root}>
       <Header title="Hospital Locator Data" onBack={() => goBackSafe(navigation)} />
+      <Text style={[scr.note, { marginHorizontal: 16, marginTop: 10 }]}>
+        Add hospital based on the hospital locator feature
+      </Text>
 
       <View style={scr.formBox}>
         <Text style={scr.formTitle}>Add New Emergency Facility</Text>
@@ -446,15 +550,19 @@ export function AdminHospitals({ navigation }) {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// 6. AI CHATBOT RESPONSES
+// 6. AI CHATBOT KNOWLEDGE BASE (matches Table 12 and module item 6)
 // ════════════════════════════════════════════════════════════════════════════
 export function AdminChatbot({ navigation }) {
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [intent, setIntent] = useState('');
-  const [answer, setAnswer] = useState('');
-  const [keywords, setKeywords] = useState('');
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [editSaving, setEditSaving] = useState(false);
+  const [intent, setIntent] = useState('');
+  const [category, setCategory] = useState('');
+  const [keywords, setKeywords] = useState('');
+  const [priority, setPriority] = useState('0');
+  const [answer, setAnswer] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -469,16 +577,27 @@ export function AdminChatbot({ navigation }) {
 
   useEffect(() => { load(); }, [load]);
 
+  // Converts the form text into the shape the server expects.
+  const build = (f) => ({
+    intent: (f.intent || '').trim(),
+    category: (f.category || '').trim(),
+    keywords: String(f.keywords || '')
+      .split(',')
+      .map((k) => k.trim().toLowerCase())
+      .filter(Boolean),
+    priority: Number(f.priority) || 0,
+    answer: (f.answer || '').trim(),
+  });
+
   const add = async () => {
-    if (!intent.trim() || !answer.trim()) return Alert.alert('Missing Fields', 'Intent and answer are required.');
+    const payload = build({ intent, category, keywords, priority, answer });
+    if (!payload.intent || !payload.answer) {
+      return Alert.alert('Missing Fields', 'Intent and answer are required.');
+    }
     try {
       setSaving(true);
-      await createChatbotResponse({
-        intent: intent.trim(),
-        answer: answer.trim(),
-        keywords: keywords.split(',').map((k) => k.trim()).filter(Boolean),
-      });
-      setIntent(''); setAnswer(''); setKeywords('');
+      await createChatbotResponse(payload);
+      setIntent(''); setCategory(''); setKeywords(''); setPriority('0'); setAnswer('');
       await load();
     } catch (e) {
       Alert.alert('Error', e?.response?.data?.message || 'Could not add response.');
@@ -487,8 +606,44 @@ export function AdminChatbot({ navigation }) {
     }
   };
 
+  const openEdit = (c) =>
+    setEditing({
+      _id: c._id,
+      intent: c.intent || '',
+      category: c.category || '',
+      keywords: (c.keywords || []).join(', '),
+      priority: String(c.priority ?? 0),
+      answer: c.answer || '',
+    });
+
+  const saveEdit = async () => {
+    const payload = build(editing);
+    if (!payload.intent || !payload.answer) {
+      return Alert.alert('Missing Fields', 'Intent and answer are required.');
+    }
+    try {
+      setEditSaving(true);
+      await updateChatbotResponse(editing._id, payload);
+      setEditing(null);
+      await load();
+    } catch (e) {
+      Alert.alert('Not Saved', e?.response?.data?.message || 'Could not save the change.');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const toggleActive = async (c) => {
+    try {
+      await updateChatbotResponse(c._id, { isActive: !c.isActive });
+      setList((p) => p.map((x) => (x._id === c._id ? { ...x, isActive: !c.isActive } : x)));
+    } catch {
+      Alert.alert('Error', 'Could not update status.');
+    }
+  };
+
   const remove = (c) =>
-    Alert.alert('Delete Response', `Delete intent "${c.intent}"?`, [
+    Alert.alert('Delete Response', `Delete "${c.intent}"?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -507,7 +662,7 @@ export function AdminChatbot({ navigation }) {
   if (loading) {
     return (
       <View style={scr.root}>
-        <Header title="AI Chatbot Responses" onBack={() => goBackSafe(navigation)} />
+        <Header title="AI Chatbot Knowledge Base" onBack={() => goBackSafe(navigation)} />
         <View style={scr.center}><ActivityIndicator color="#e74c3c" /></View>
       </View>
     );
@@ -516,16 +671,24 @@ export function AdminChatbot({ navigation }) {
   return (
     <View style={scr.root}>
       <Header title="AI Chatbot Knowledge Base" onBack={() => goBackSafe(navigation)} />
-      <View style={scr.formBox}>
-        <Text style={scr.formTitle}>Add Keyword-Triggered Response</Text>
-        <TextInput style={scr.input} placeholder="Intent (e.g. cpr_steps)" placeholderTextColor="#94a3b8" value={intent} onChangeText={setIntent} autoCapitalize="none" />
-        <TextInput style={scr.input} placeholder="Keywords (comma separated)" placeholderTextColor="#94a3b8" value={keywords} onChangeText={setKeywords} autoCapitalize="none" />
-        <TextInput style={[scr.input, { height: 75 }]} placeholder="Automated Answer text..." placeholderTextColor="#94a3b8" value={answer} onChangeText={setAnswer} multiline />
-        <TouchableOpacity style={scr.addBtn} onPress={add} disabled={saving} activeOpacity={0.85}>
-          {saving ? <ActivityIndicator color="#fff" /> : <Text style={scr.addBtnTxt}>Save Response</Text>}
-        </TouchableOpacity>
-      </View>
+
       <ScrollView contentContainerStyle={scr.pad}>
+        <View style={scr.formBox}>
+          <Text style={scr.formTitle}>Add Keyword-Triggered Response</Text>
+          <TextInput style={scr.input} placeholder="Intent (e.g. cpr_steps)" placeholderTextColor="#94a3b8" value={intent} onChangeText={setIntent} autoCapitalize="none" />
+          <TextInput style={scr.input} placeholder="Category (e.g. cpr)" placeholderTextColor="#94a3b8" value={category} onChangeText={setCategory} autoCapitalize="none" />
+          <TextInput style={scr.input} placeholder="Keywords, comma separated (e.g. cpr, cardiac arrest)" placeholderTextColor="#94a3b8" value={keywords} onChangeText={setKeywords} autoCapitalize="none" />
+          <TextInput style={scr.input} placeholder="Priority (higher is checked first)" placeholderTextColor="#94a3b8" value={priority} onChangeText={setPriority} keyboardType="numeric" />
+          <TextInput style={[scr.input, { height: 90 }]} placeholder="Answer text" placeholderTextColor="#94a3b8" value={answer} onChangeText={setAnswer} multiline />
+          <TouchableOpacity style={scr.addBtn} onPress={add} disabled={saving} activeOpacity={0.85}>
+            {saving ? <ActivityIndicator color="#fff" /> : <Text style={scr.addBtnTxt}>Save Response</Text>}
+          </TouchableOpacity>
+        </View>
+
+        <Text style={scr.note}>
+          An active response is used when one of its keywords appears in the user's question. Higher priority is checked first. Questions with no match go to the AI.
+        </Text>
+
         {list.length === 0 ? (
           <Text style={scr.empty}>No chatbot responses configured yet.</Text>
         ) : (
@@ -533,25 +696,53 @@ export function AdminChatbot({ navigation }) {
             <Card
               key={c._id || i}
               icon="chatbubbles"
-              iconColor="#d35400"
+              iconColor={c.isActive ? '#d35400' : '#94a3b8'}
               iconBg="#fdf2e9"
               title={c.intent}
-              subtitle={c.answer || ''}
+              subtitle={`${c.category ? `${c.category} · ` : ''}Priority ${c.priority ?? 0} · ${(c.keywords || []).join(', ') || 'no keywords'}`}
               right={
-                <TouchableOpacity style={scr.delBtn} onPress={() => remove(c)}>
-                  <Ionicons name="trash-outline" size={16} color="#e74c3c" />
-                </TouchableOpacity>
+                <View style={scr.rowBtns}>
+                  <TouchableOpacity
+                    style={[scr.toggleBtn, c.isActive ? scr.toggleOn : scr.toggleOff]}
+                    onPress={() => toggleActive(c)}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={scr.toggleTxt}>{c.isActive ? 'Active' : 'Off'}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={scr.editBtn} onPress={() => openEdit(c)}>
+                    <Ionicons name="pencil-outline" size={16} color="#059669" />
+                  </TouchableOpacity>
+                  <TouchableOpacity style={scr.delBtn} onPress={() => remove(c)}>
+                    <Ionicons name="trash-outline" size={16} color="#e74c3c" />
+                  </TouchableOpacity>
+                </View>
               }
             />
           ))
         )}
       </ScrollView>
+
+      <EditSheet
+        visible={!!editing}
+        title="Edit Chatbot Response"
+        saving={editSaving}
+        onClose={() => setEditing(null)}
+        onSave={saveEdit}
+        onChange={(key, value) => setEditing((p) => ({ ...p, [key]: value }))}
+        fields={[
+          { key: 'intent', label: 'Intent', value: editing?.intent || '', placeholder: 'e.g. cpr_steps' },
+          { key: 'category', label: 'Category', value: editing?.category || '', placeholder: 'e.g. cpr' },
+          { key: 'keywords', label: 'Keywords (comma separated)', value: editing?.keywords || '', placeholder: 'cpr, cardiac arrest' },
+          { key: 'priority', label: 'Priority (higher is checked first)', value: editing?.priority || '0', placeholder: '0', keyboardType: 'numeric' },
+          { key: 'answer', label: 'Answer', value: editing?.answer || '', placeholder: 'Answer text' },
+        ]}
+      />
     </View>
   );
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// 7. USER MANAGEMENT
+// 7. USER MANAGEMENT (status based on last login)
 // ════════════════════════════════════════════════════════════════════════════
 export function AdminUsers({ navigation }) {
   const [users, setUsers] = useState([]);
@@ -570,22 +761,55 @@ export function AdminUsers({ navigation }) {
 
   useEffect(() => { load(); }, [load]);
 
-  const toggle = (u) =>
-    Alert.alert(u.isActive ? 'Deactivate User' : 'Activate User', `${u.firstName || ''} ${u.lastName || ''}`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: u.isActive ? 'Deactivate' : 'Activate',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await setUserActive(u._id, !u.isActive);
-            setUsers((p) => p.map((x) => (x._id === u._id ? { ...x, isActive: !u.isActive } : x)));
-          } catch {
-            Alert.alert('Error', 'Could not update user status.');
-          }
+  // Turns the account off or on. Separate from the Active status, which comes from the last login.
+  const toggleAccount = (u) => {
+    const turningOff = u.isActive !== false;
+    Alert.alert(
+      turningOff ? 'Disable Account' : 'Enable Account',
+      `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: turningOff ? 'Disable' : 'Enable',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await setUserActive(u._id, !turningOff);
+              setUsers((p) => p.map((x) => (x._id === u._id ? { ...x, isActive: !turningOff } : x)));
+            } catch (e) {
+              console.log('Toggle account error:', e?.response?.status, e?.response?.data || e?.message);
+              Alert.alert(
+                'Could not update the account',
+                e?.response?.data?.message || e?.message || 'Unknown error. Check the Metro terminal.'
+              );
+            }
+          },
         },
-      },
-    ]);
+      ]
+    );
+  };
+
+  const removeUser = (u) => {
+    Alert.alert(
+      'Delete Account',
+      `Permanently delete account for ${(`${u.firstName || ''} ${u.lastName || ''}`).trim() || u.email}? This action cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteUser(u._id);
+              setUsers((p) => p.filter((x) => x._id !== u._id));
+            } catch {
+              Alert.alert('Error', 'Could not delete the account.');
+            }
+          },
+        },
+      ]
+    );
+  };
 
   if (loading) {
     return (
@@ -596,33 +820,63 @@ export function AdminUsers({ navigation }) {
     );
   }
 
+  const activeCount = users.filter((u) => statusOf(u).on).length;
+
   return (
     <View style={scr.root}>
       <Header title="User Account Management" onBack={() => goBackSafe(navigation)} />
       <ScrollView contentContainerStyle={scr.pad}>
-        <Text style={scr.note}>Total Registered Accounts: {users.length}</Text>
+        <Text style={scr.note}>
+          {users.length} accounts · {activeCount} active (signed in within {ACTIVE_DAYS} days)
+        </Text>
         {users.length === 0 ? (
           <Text style={scr.empty}>No users found.</Text>
         ) : (
-          users.map((u, i) => (
-            <Card
-              key={u._id || i}
-              icon="person"
-              iconColor="#8e44ad"
-              iconBg="#f5eef8"
-              title={`${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email}
-              subtitle={`${u.email} · Role: ${u.role || 'user'}`}
-              right={
-                <TouchableOpacity
-                  style={[scr.toggleBtn, u.isActive ? scr.toggleOn : scr.toggleOff]}
-                  onPress={() => toggle(u)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={scr.toggleTxt}>{u.isActive ? 'Active' : 'Inactive'}</Text>
-                </TouchableOpacity>
-              }
-            />
-          ))
+          users.map((u, i) => {
+            const st = statusOf(u);
+            return (
+              <Card
+                key={u._id || i}
+                icon="person"
+                iconColor="#8e44ad"
+                iconBg="#f5eef8"
+                title={`${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email}
+                subtitle={`${u.email} · Last login: ${timeAgo(u.lastLogin)}`}
+                right={
+                  <View style={{ alignItems: 'flex-end', justifyContent: 'center' }}>
+                    <View style={[scr.toggleBtn, st.on ? scr.toggleOn : scr.toggleOff]}>
+                      <Text style={[scr.toggleTxt, !st.on && { color: '#334155' }]}>{st.label}</Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => toggleAccount(u)}
+                      activeOpacity={0.7}
+                      style={{
+                        marginTop: 8,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 6,
+                        borderWidth: 1,
+                        borderColor: u.isActive === false ? '#10b981' : '#cbd5e1',
+                        backgroundColor: '#fff',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: '600',
+                          color: u.isActive === false ? '#10b981' : '#64748b',
+                        }}
+                      >
+                        {u.isActive === false ? 'Enable' : 'Disable'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                }
+              />
+            );
+          })
         )}
       </ScrollView>
     </View>
@@ -904,9 +1158,7 @@ const scr = StyleSheet.create({
     padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#e2e8f0',
   },
 
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  badgeTxt: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.3 },
-  views: { fontSize: 12.5, fontWeight: '900', color: '#2980b9' },
+  views: { fontSize: 12.5, fontWeight: '900', color: '#64748b' },
 
   rowBtns: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   editBtn: { width: 34, height: 34, borderRadius: 9, backgroundColor: '#e9f7ef', justifyContent: 'center', alignItems: 'center' },

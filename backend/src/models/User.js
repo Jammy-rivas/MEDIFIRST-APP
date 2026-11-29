@@ -13,15 +13,14 @@ const userSchema = new mongoose.Schema({
     bloodType: { type: String, enum: ['A+','A-','B+','B-','O+','O-','AB+','AB-','Unknown'], default: 'Unknown' },
     allergies: [String],
     medicalConditions: [String],
-    medications: [String],
-    weight: Number,
-    height: Number
+    emergencyNotes: { type: String, default: '' }
   },
   emergencyContacts: [{
     name: { type: String, required: true },
     relationship: { type: String, required: true },
     phoneNumber: { type: String, required: true },
-    email: String
+    email: String,
+    createdAt: { type: Date, default: Date.now }
   }],
   isActive: { type: Boolean, default: true },
   lastLogin: { type: Date, default: null },

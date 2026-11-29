@@ -4,6 +4,7 @@ const nodemailer = require('nodemailer');
 const { Resend } = require('resend');
 const { validationResult } = require('express-validator');
 const User = require('../models/User');
+const { logSystemEvent, sanitizeDeviceName } = require('../utils/systemLogger');
 
 // Helper: Generate JWT Token
 const generateToken = (user) => {
@@ -33,7 +34,7 @@ const sendEmail = async ({ to, subject, html }) => {
       subject,
       html,
     });
-    console.log('✅ Email sent via Gmail SMTP to:', to);
+    console.log('Email sent via Gmail SMTP to:', to);
     return;
   }
 
@@ -46,12 +47,12 @@ const sendEmail = async ({ to, subject, html }) => {
       subject,
       html,
     });
-    console.log('✅ Email sent via Resend to:', to);
+    console.log('Email sent via Resend to:', to);
     return;
   }
 
   // ── 3. Ethereal (local dev only — no real delivery) ──
-  console.warn('⚠️ No EMAIL_USER/EMAIL_PASS or RESEND_API_KEY set — using Ethereal (local dev only)');
+  console.warn('No EMAIL_USER/EMAIL_PASS or RESEND_API_KEY set — using Ethereal (local dev only)');
   const testAccount = await nodemailer.createTestAccount();
   const transporter = nodemailer.createTransport({
     host: 'smtp.ethereal.email',
@@ -66,7 +67,177 @@ const sendEmail = async ({ to, subject, html }) => {
     subject,
     html,
   });
-  console.log('📧 Ethereal preview URL:', nodemailer.getTestMessageUrl(info));
+  console.log('Ethereal preview URL:', nodemailer.getTestMessageUrl(info));
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// In-memory store for registration OTP codes (email → { code, expires, userData })
+// ─────────────────────────────────────────────────────────────────────────────
+const pendingRegistrations = new Map();
+
+// Cleanup expired entries every 10 minutes
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, val] of pendingRegistrations) {
+    if (val.expires < now) pendingRegistrations.delete(key);
+  }
+}, 10 * 60 * 1000);
+
+// POST /api/auth/send-register-otp
+// Send a 6-digit verification code to the email before registration
+exports.sendRegisterOtp = async (req, res) => {
+  try {
+    const { email, firstName, lastName, password } = req.body;
+    if (!email || !firstName || !lastName || !password) {
+      return res.status(400).json({ success: false, message: 'All fields are required.' });
+    }
+
+    const trimmedEmail = email.toLowerCase().trim();
+
+    // Check if email already registered
+    const existingEmail = await User.findOne({ email: trimmedEmail });
+    if (existingEmail) {
+      return res.status(400).json({ success: false, message: 'Email already registered. Please use a different email.' });
+    }
+
+    // Check duplicate name
+    const existingName = await User.findOne({
+      firstName: { $regex: new RegExp(`^${firstName.trim()}$`, 'i') },
+      lastName: { $regex: new RegExp(`^${lastName.trim()}$`, 'i') },
+    });
+    if (existingName) {
+      return res.status(400).json({
+        success: false,
+        message: `The name "${firstName} ${lastName}" is already registered. Each full name must be unique.`,
+      });
+    }
+
+    // Generate 6-digit code
+    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+
+    // Store pending registration (expires in 10 minutes)
+    pendingRegistrations.set(trimmedEmail, {
+      code: otpCode,
+      expires: Date.now() + 10 * 60 * 1000,
+      userData: { firstName, lastName, email: trimmedEmail, password },
+    });
+
+    // Send verification email
+    await sendEmail({
+      to: trimmedEmail,
+      subject: 'MediFirst — Email Verification Code',
+      html: `
+        <div style="margin:0;padding:0;background:#f4f5f7;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+          <div style="max-width:480px;margin:0 auto;padding:32px 16px;">
+
+            <!-- Card -->
+            <div style="background:#ffffff;border-radius:20px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.06);">
+
+              <!-- Header -->
+              <div style="background:#e74c3c;padding:26px 28px;text-align:center;">
+                <h1 style="color:#ffffff;margin:0;font-size:20px;font-weight:800;letter-spacing:-0.3px;">Verify Your Email</h1>
+                <p style="color:rgba(255,255,255,0.85);margin:6px 0 0;font-size:13px;">Account registration verification code</p>
+              </div>
+
+              <!-- Body -->
+              <div style="padding:28px;">
+                <p style="color:#555;margin:0 0 6px;font-size:14px;">Hi <strong style="color:#1a1a2e;">${firstName}</strong>,</p>
+                <p style="color:#888;margin:0 0 22px;font-size:13px;line-height:1.6;">
+                  Use the code below to verify your email and complete your MediFirst registration.
+                </p>
+
+                <!-- Verification code box -->
+                <div style="background:#fdecea;border-radius:14px;padding:24px 20px;text-align:center;">
+                  <div style="font-size:34px;font-weight:900;letter-spacing:10px;color:#e74c3c;line-height:1;">${otpCode}</div>
+                </div>
+
+                <p style="color:#999;font-size:12px;margin:18px 0 0;text-align:center;">
+                  This code expires in <strong style="color:#666;">10 minutes</strong>.
+                </p>
+              </div>
+
+              <!-- Footer -->
+              <div style="border-top:1px solid #f0f0f0;padding:16px 28px;text-align:center;">
+                <p style="color:#bbb;font-size:11px;margin:0;">
+                  Didn't request this? You can safely ignore this email.
+                </p>
+              </div>
+            </div>
+
+            <p style="color:#ccc;font-size:11px;text-align:center;margin:20px 0 0;">MediFirst · First Aid &amp; Emergency App</p>
+          </div>
+        </div>
+      `,
+    });
+
+    return res.status(200).json({ success: true, message: 'Verification code sent to your email.' });
+  } catch (error) {
+    console.error('Send register OTP error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to send verification code. Please try again.' });
+  }
+};
+
+// POST /api/auth/verify-register-otp
+// Verify the 6-digit code and complete registration
+exports.verifyRegisterOtp = async (req, res) => {
+  try {
+    const { email, code } = req.body;
+    if (!email || !code) {
+      return res.status(400).json({ success: false, message: 'Email and code are required.' });
+    }
+
+    const trimmedEmail = email.toLowerCase().trim();
+    const pending = pendingRegistrations.get(trimmedEmail);
+
+    if (!pending || pending.expires < Date.now()) {
+      pendingRegistrations.delete(trimmedEmail);
+      return res.status(400).json({ success: false, message: 'Code expired. Please request a new one.' });
+    }
+
+    if (pending.code !== String(code).trim()) {
+      return res.status(400).json({ success: false, message: 'Incorrect code. Please check and try again.' });
+    }
+
+    // Code verified — create the user account
+    const { firstName, lastName, password } = pending.userData;
+
+    // Double-check email not taken (race condition guard)
+    const existingEmail = await User.findOne({ email: trimmedEmail });
+    if (existingEmail) {
+      pendingRegistrations.delete(trimmedEmail);
+      return res.status(400).json({ success: false, message: 'Email already registered.' });
+    }
+
+    const user = await User.create({
+      firstName,
+      lastName,
+      email: trimmedEmail,
+      password,
+      authProvider: 'local',
+    });
+
+    // Clean up pending entry
+    pendingRegistrations.delete(trimmedEmail);
+
+    const token = generateToken(user);
+
+    return res.status(201).json({
+      success: true,
+      message: 'Registration successful!',
+      token,
+      user: {
+        id: user._id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        phoneNumber: user.phoneNumber,
+        role: user.role,
+      },
+    });
+  } catch (error) {
+    console.error('Verify register OTP error:', error);
+    return res.status(500).json({ success: false, message: 'Server error during registration.' });
+  }
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -141,19 +312,41 @@ exports.login = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Validation failed', errors: errors.array() });
     }
 
-    const { email, password } = req.body;
+    const { email, password, device } = req.body;
+    const trimmedEmail = email.toLowerCase().trim();
 
-    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+    const user = await User.findOne({ email: trimmedEmail }).select('+password');
     if (!user) {
+      await logSystemEvent(req, {
+        type: 'security',
+        action: 'login_failed',
+        description: `Failed login for ${trimmedEmail} (no such account)`,
+        actor: { email: trimmedEmail },
+        device: { deviceName: sanitizeDeviceName(device) },
+      });
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
     }
 
     const isPasswordValid = await user.comparePassword(password);
     if (!isPasswordValid) {
+      await logSystemEvent(req, {
+        type: 'security',
+        action: 'login_failed',
+        description: `Wrong password for ${trimmedEmail}`,
+        actor: { userId: user._id, email: trimmedEmail, role: user.role },
+        device: { deviceName: sanitizeDeviceName(device) },
+      });
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
     }
 
     if (!user.isActive) {
+      await logSystemEvent(req, {
+        type: 'security',
+        action: 'login_blocked',
+        description: `Deactivated account tried to sign in: ${trimmedEmail}`,
+        actor: { userId: user._id, name: `${user.firstName} ${user.lastName}`, email: trimmedEmail, role: user.role },
+        device: { deviceName: sanitizeDeviceName(device) },
+      });
       return res.status(401).json({ success: false, message: 'Account deactivated. Contact support.' });
     }
 
@@ -162,9 +355,21 @@ exports.login = async (req, res) => {
 
     const token = generateToken(user);
 
+    await logSystemEvent(req, {
+      type: 'login',
+      action: 'login_success',
+      description: `${user.firstName} ${user.lastName} signed in`,
+      actor: {
+        userId: user._id,
+        name: `${user.firstName} ${user.lastName}`,
+        email: user.email,
+        role: user.role,
+      },
+      device: { deviceName: sanitizeDeviceName(device) },
+    });
+
     return res.json({
       success: true,
-      message: 'Login successful!',
       token,
       user: {
         id: user._id,
@@ -454,9 +659,6 @@ exports.showResetPasswordPage = async (req, res) => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// POST /api/auth/reset-password/:token
-// ─────────────────────────────────────────────────────────────────────────────
-// ─────────────────────────────────────────────────────────────────────────────
 // POST /api/auth/verify-reset-code
 // Verify the 6-digit code sent to the user's email
 // ─────────────────────────────────────────────────────────────────────────────
@@ -516,6 +718,9 @@ exports.resetPasswordWithCode = async (req, res) => {
   }
 };
 
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/auth/reset-password/:token
+// ─────────────────────────────────────────────────────────────────────────────
 exports.resetPassword = async (req, res) => {
   try {
     const { password } = req.body;
@@ -546,5 +751,70 @@ exports.resetPassword = async (req, res) => {
   } catch (error) {
     console.error('Reset password error:', error);
     return res.status(500).json({ success: false, message: 'Server error. Please try again later.' });
+  }
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// In-memory store for Admin Login OTP codes (email → { code, expires, userId })
+// The admin no longer uses this flow; the route is kept only so older builds don't crash.
+// ─────────────────────────────────────────────────────────────────────────────
+const pendingAdminLogins = new Map();
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, val] of pendingAdminLogins) {
+    if (val.expires < now) pendingAdminLogins.delete(key);
+  }
+}, 10 * 60 * 1000);
+
+// POST /api/auth/verify-admin-login-otp
+exports.verifyAdminLoginOtp = async (req, res) => {
+  try {
+    const { email, code } = req.body;
+    if (!email || !code) {
+      return res.status(400).json({ success: false, message: 'Email and code are required.' });
+    }
+
+    const trimmedEmail = email.toLowerCase().trim();
+    const pending = pendingAdminLogins.get(trimmedEmail);
+
+    if (!pending || pending.expires < Date.now()) {
+      pendingAdminLogins.delete(trimmedEmail);
+      return res.status(400).json({ success: false, message: 'Verification code expired. Please login again.' });
+    }
+
+    if (pending.code !== String(code).trim()) {
+      return res.status(400).json({ success: false, message: 'Incorrect code. Please check and try again.' });
+    }
+
+    const user = await User.findById(pending.userId);
+    if (!user || !user.isActive) {
+      pendingAdminLogins.delete(trimmedEmail);
+      return res.status(400).json({ success: false, message: 'Account not found or deactivated.' });
+    }
+
+    user.lastLogin = new Date();
+    await user.save({ validateBeforeSave: false });
+
+    pendingAdminLogins.delete(trimmedEmail);
+    const token = generateToken(user);
+
+    return res.json({
+      success: true,
+      message: 'Admin login verified successfully!',
+      token,
+      user: {
+        id: user._id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        phoneNumber: user.phoneNumber,
+        role: user.role,
+        medicalProfile: user.medicalProfile,
+      },
+    });
+  } catch (error) {
+    console.error('Verify admin OTP error:', error);
+    return res.status(500).json({ success: false, message: 'Server error during admin verification.' });
   }
 };

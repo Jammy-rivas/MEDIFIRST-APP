@@ -18,6 +18,8 @@
     "@reduxjs/toolkit": "^2.0.1",
     "expo": "~52.0.0",
     "expo-av": "~15.0.2",
+    "expo-device": "~7.0.3",
+    "expo-file-system": "~18.0.12",
     "expo-image-picker": "~16.0.6",
     "expo-location": "~18.0.4",
     "expo-status-bar": "~2.0.1",

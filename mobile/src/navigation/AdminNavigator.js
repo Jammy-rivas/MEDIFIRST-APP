@@ -2,6 +2,7 @@ import React from 'react';
 import { createStackNavigator } from '@react-navigation/stack';
 import AdminHomeScreen from '../screens/admin/AdminHomeScreen';
 import AdminContentScreen from '../screens/admin/AdminContentScreen';
+import SystemLogsScreen from '../screens/admin/SystemLogsScreen';
 import {
   AdminReports,
   AdminConcerns,
@@ -23,6 +24,7 @@ export default function AdminNavigator() {
       initialRouteName="AdminHome"
       screenOptions={{ headerShown: false }}
     >
+      <Stack.Screen name="SystemLogs"     component={SystemLogsScreen} options={{ title: 'System Logs' }} />
       <Stack.Screen name="AdminHome"      component={AdminHomeScreen}           options={{ title: 'MediFirst Admin' }} />
       <Stack.Screen name="AdminReports"   component={AdminReports}              options={{ title: 'Incident Reports' }} />
       <Stack.Screen name="AdminConcerns"  component={AdminConcerns}             options={{ title: 'User Concerns' }} />

@@ -11,10 +11,19 @@ const {
   resetPassword,
   verifyResetCode,
   resetPasswordWithCode,
+  sendRegisterOtp,
+  verifyRegisterOtp,
+  verifyAdminLoginOtp,
 } = require('../controllers/authController');
 
 router.post('/register', register);
 router.post('/login',    login);
+
+// Registration OTP flow
+router.post('/send-register-otp',   sendRegisterOtp);
+router.post('/verify-register-otp', verifyRegisterOtp);
+router.post('/verify-admin-login-otp', verifyAdminLoginOtp);
+
 router.get('/me',        authMiddleware, getMe);
 router.post('/logout',   authMiddleware, logout);
 

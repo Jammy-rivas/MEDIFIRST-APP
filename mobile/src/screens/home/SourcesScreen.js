@@ -8,31 +8,31 @@ import { Ionicons } from '@expo/vector-icons';
 const SOURCES = [
   {
     category: 'CPR & Cardiac Arrest',
-    items: [{ title: ' — How to Perform CPR on an Adult, Child, Baby', url: '' }],
+    items: [{ title: 'How to Perform CPR on an Adult, Child, Baby', url: 'https://www.globalfirstaidcentre.org/cardiopulmonary-resuscitation/' }],
   },
   {
     category: 'Choking',
-    items: [{ title: ' — How to Help a Choking Victim', url: '' }],
+    items: [{ title: 'How to Help a Choking Victim', url: 'https://www.globalfirstaidcentre.org/foreign-body-airway-obstruction/' }],
   },
   {
     category: 'Burns & Wounds',
-    items: [{ title: ' — How to Treat a Burn', url: '' }],
+    items: [{ title: 'How to Treat a Burn', url: 'https://www.globalfirstaidcentre.org/burns/' }],
   },
   {
     category: 'Bleeding & Wounds',
-    items: [{ title: ' — How to Stop a Cut from Bleeding', url: '' }],
+    items: [{ title: ' — How to Stop a Cut from Bleeding', url: 'https://www.globalfirstaidcentre.org/severe-bleeding/' }],
   },
   {
     category: 'Fractures & Broken Bones',
-    items: [{ title: ' — How to Treat a Broken Foot', url: '' }],
+    items: [{ title: ' — How to Treat a Broken Foot', url: 'https://www.globalfirstaidcentre.org/fractures-sprains-and-strains/' }],
   },
   {
     category: 'Seizures',
-    items: [{ title: ' — How to Help Someone Having a Seizure', url: '' }],
+    items: [{ title: ' — How to Help Someone Having a Seizure', url: 'https://www.globalfirstaidcentre.org/seizures/' }],
   },
   {
     category: 'Stroke',
-    items: [{ title: ' — How to Recognize a Stroke', url: '' }],
+    items: [{ title: ' — How to Recognize a Stroke', url: 'https://www.globalfirstaidcentre.org/stroke/' }],
   },
   {
     category: 'Heat Stroke',
@@ -41,28 +41,6 @@ const SOURCES = [
   {
     category: 'Poisoning',
     items: [{ title: ' — How to Treat Poisoning', url: '' }],
-  },
-  {
-    category: 'Hospital & Emergency Locator',
-    items: [
-      { title: 'OpenStreetMap — Overpass API', url: 'https://overpass-api.de' },
-      { title: 'OpenStreetMap Foundation', url: 'https://www.openstreetmap.org' },
-    ],
-  },
-  {
-    category: 'AI Assistant',
-    items: [
-      { title: 'Groq AI — ', url: 'https://console.groq.com' },
-      { title: ' — Open Source LLM', url: '' },
-    ],
-  },
-  {
-    category: 'App Technology',
-    items: [
-      { title: 'React Native — Mobile Framework', url: 'https://reactnative.dev' },
-      { title: 'Expo — Development Platform', url: 'https://expo.dev' },
-      { title: 'Node.js + MongoDB — Backend', url: 'https://nodejs.org' },
-    ],
   },
 ];
 
@@ -102,11 +80,7 @@ export default function SourcesScreen({ navigation }) {
             </View>
             {section.items.map((item, idx) => (
               <TouchableOpacity key={idx} style={s.sourceRow} onPress={() => Linking.openURL(item.url)} activeOpacity={0.75}>
-                <View style={s.sourceRowLeft}>
-                  <Ionicons name="link-outline" size={15} color="#888" />
-                  <Text style={s.sourceTitle}>{item.title}</Text>
-                </View>
-                <Ionicons name="open-outline" size={14} color="#bbb" />
+                <Text style={s.sourceTitle}>{item.title}</Text>
               </TouchableOpacity>
             ))}
           </View>

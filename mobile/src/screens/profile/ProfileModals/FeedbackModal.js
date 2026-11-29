@@ -2,33 +2,37 @@ import React, { useState } from 'react';
 import { View, Text, ScrollView, Modal, SafeAreaView, TextInput, TouchableOpacity, Alert, ActivityIndicator, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { submitReport } from '../../../api/reportApi';
+import { reportEvent } from '../../../utils/activityReporter';
 import ModalHeader from './ModalHeader';
 
 export default function FeedbackModal({ visible, onClose }) {
-  const [type, setType]     = useState('feedback');
+  const [type, setType]       = useState('feedback');
+  const [rating, setRating]   = useState(5);
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
 
-  const reset = () => { setType('feedback'); setSubject(''); setMessage(''); setSending(false); };
+  const reset = () => { setType('feedback'); setRating(5); setSubject(''); setMessage(''); setSending(false); };
 
   const handleSubmit = async () => {
-    if (!message.trim()) {
-      return Alert.alert('Message required', 'Please describe your feedback or concern.');
-    }
-    try {
-      setSending(true);
-      await submitReport({
-        type,
-        subject: subject.trim() || (type === 'concern' ? 'App Concern' : 'App Feedback'),
-        message: message.trim(),
-      });
-      Alert.alert('Sent!', 'Thank you. Your message was sent to the MediFirst team.', [
-        { text: 'OK', onPress: () => { reset(); onClose(); } },
-      ]);
-    } catch (e) {
-      Alert.alert('Could not send', e?.response?.data?.message || 'Please try again later.');
-      setSending(false);
+  if (!message.trim()) {
+    return Alert.alert('Message required', 'Please describe your feedback or concern.');
+  }
+  try {
+    setSending(true);
+    await submitReport({
+      type,
+      rating: type === 'feedback' ? rating : null,
+      subject: subject.trim() || (type === 'concern' ? 'App Concern' : 'App Feedback'),
+      message: message.trim(),
+    });
+    reportEvent('report_submitted');   // logs only after the report was sent
+    Alert.alert('Sent!', 'Thank you. Your message was sent to the MediFirst team.', [
+      { text: 'OK', onPress: () => { reset(); onClose(); } },
+    ]);
+  } catch (e) {
+    Alert.alert('Could not send', e?.response?.data?.message || 'Please try again later.');
+    setSending(false);
     }
   };
 
@@ -50,6 +54,32 @@ export default function FeedbackModal({ visible, onClose }) {
             ))}
           </View>
 
+          {type === 'feedback' && (
+            <View style={{ marginBottom: 16 }}>
+              <Text style={eS.label}>Rate the App</Text>
+              <View style={eS.starRow}>
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <TouchableOpacity
+                    key={star}
+                    onPress={() => setRating(star)}
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                    style={{ padding: 4 }}
+                  >
+                    <Ionicons
+                      name={star <= rating ? 'star' : 'star-outline'}
+                      size={32}
+                      color={star <= rating ? '#f39c12' : '#cbd5e1'}
+                    />
+                  </TouchableOpacity>
+                ))}
+                <Text style={eS.ratingHint}>
+                  {rating === 1 ? 'Poor' : rating === 2 ? 'Fair' : rating === 3 ? 'Good' : rating === 4 ? 'Very Good' : 'Excellent'}
+                </Text>
+              </View>
+            </View>
+          )}
+
           <Text style={eS.label}>Subject (optional)</Text>
           <View style={eS.inputRow}>
             <TextInput style={eS.input} value={subject} onChangeText={setSubject} placeholder="Short title" placeholderTextColor="#ccc" maxLength={80} />
@@ -63,7 +93,6 @@ export default function FeedbackModal({ visible, onClose }) {
           <TouchableOpacity style={eS.sendBtn} onPress={handleSubmit} disabled={sending} activeOpacity={0.85}>
             {sending ? <ActivityIndicator color="#fff" size="small" /> : <><Ionicons name="send" size={16} color="#fff" /><Text style={eS.sendTxt}>Send to MediFirst Team</Text></>}
           </TouchableOpacity>
-          <Text style={eS.note}>Your message is reviewed by the MediFirst admin team. It is linked to your account.</Text>
         </ScrollView>
       </SafeAreaView>
     </Modal>
@@ -72,6 +101,8 @@ export default function FeedbackModal({ visible, onClose }) {
 const eS = StyleSheet.create({
   label:     { fontSize: 13, fontWeight: '900', color: '#0f172a', marginBottom: 8, marginTop: 6, letterSpacing: 0.2 },
   typeRow:   { flexDirection: 'row', gap: 10, marginBottom: 18 },
+  starRow:   { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  ratingHint: { marginLeft: 10, fontSize: 13, fontWeight: '700', color: '#64748b' },
   typeChip:  { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1.5, borderColor: '#eee', borderRadius: 12, paddingVertical: 12, backgroundColor: '#fff' },
   typeTxt:   { fontSize: 13, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
   inputRow:  { backgroundColor: '#f8f9fa', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 4, borderWidth: 1.5, borderColor: '#eee', marginBottom: 16 },

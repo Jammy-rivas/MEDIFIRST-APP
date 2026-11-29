@@ -6,7 +6,22 @@ import { useNavigation } from '@react-navigation/native';
 import api from '../../api/axiosConfig';
 import { SectionHeader, useProfile } from './ProfileContext';
 
-const RELATIONSHIPS = ['Mom','Dad','Mother','Father','Spouse','Husband','Wife','Brother','Sister','Sibling','Son','Daughter','Child','Friend','Guardian','Partner','Other'];
+const RELATIONSHIPS = [
+  'Mother',
+  'Father',
+  'Spouse',
+  'Husband',
+  'Wife',
+  'Son',
+  'Daughter',
+  'Brother',
+  'Sister',
+  'Guardian',
+  'Partner',
+  'Friend',
+  'Relative',
+  'Other'
+];
 const NAME_RE = /^[A-Za-z][A-Za-z .'\-/]*$/;
 const EMPTY_FORM = { name: '', relationship: '', relationshipCustom: '', phoneNumber: '' };
 
@@ -47,6 +62,8 @@ export default function ContactsScreen() {
   const [showRelPicker, setShowRelPicker] = useState(false);
   const [saving, setSaving]               = useState(false);
   const [loading, setLoading]             = useState(true);
+  const [editingId, setEditingId]         = useState(null);
+  const [viewContact, setViewContact]     = useState(null); // contact shown in the details popup
 
   // The relationship that will be saved: the picked value, or the typed text when "Other" is chosen.
   const effectiveRelationship = () =>
@@ -67,7 +84,29 @@ export default function ContactsScreen() {
     catch (e) { console.error(e); } finally { setLoading(false); }
   };
 
-  const addContact = async () => {
+  const startAdd = () => {
+    setEditingId(null);
+    setForm(EMPTY_FORM);
+    setErrors({});
+    setShowForm(true);
+  };
+
+  const startEdit = (c) => {
+    setEditingId(c._id);
+    const rel = c.relationship || '';
+    // A custom relationship (not in the list) is shown under "Other" so it stays editable.
+    const isListed = RELATIONSHIPS.includes(rel);
+    setForm({
+      name: c.name || '',
+      relationship: rel && !isListed ? 'Other' : rel,
+      relationshipCustom: rel && !isListed ? rel : '',
+      phoneNumber: c.phoneNumber || '',
+    });
+    setErrors({});
+    setShowForm(true);
+  };
+
+  const saveContact = async () => {
     const errs = validateAll();
     setErrors(errs);
     if (errs.name || errs.relationship || errs.phoneNumber) {
@@ -76,7 +115,7 @@ export default function ContactsScreen() {
     }
 
     const cleanNewPhone = form.phoneNumber.replace(/[\s\-()]/g, '');
-    const isDuplicate = contacts.some(c => c.phoneNumber.replace(/[\s\-()]/g, '') === cleanNewPhone);
+    const isDuplicate = contacts.some(c => c._id !== editingId && c.phoneNumber.replace(/[\s\-()]/g, '') === cleanNewPhone);
     if (isDuplicate) {
       Alert.alert('Duplicate Number', 'This phone number is already saved in your emergency contacts.');
       return;
@@ -84,18 +123,26 @@ export default function ContactsScreen() {
 
     try {
       setSaving(true);
-      // Send only the fields the backend stores.
-      await api.post('/user/emergency-contacts', {
-        name:         form.name.trim(),
-        relationship: effectiveRelationship(),
-        phoneNumber:  form.phoneNumber.trim(),
-      });
+      if (editingId) {
+        await api.put('/user/emergency-contacts/' + editingId, {
+          name:         form.name.trim(),
+          relationship: effectiveRelationship(),
+          phoneNumber:  form.phoneNumber.trim(),
+        });
+      } else {
+        await api.post('/user/emergency-contacts', {
+          name:         form.name.trim(),
+          relationship: effectiveRelationship(),
+          phoneNumber:  form.phoneNumber.trim(),
+        });
+      }
       await fetchContacts();
       setForm(EMPTY_FORM);
       setErrors({});
+      setEditingId(null);
       setShowForm(false);
     } catch {
-      Alert.alert('Error', 'Failed to add contact.');
+      Alert.alert('Error', 'Failed to save contact.');
     } finally {
       setSaving(false);
     }
@@ -113,9 +160,47 @@ export default function ContactsScreen() {
     } },
   ]);
 
-  const AVATAR_COLORS = { mom:'#e74c3c', dad:'#e74c3c', mother:'#e74c3c', father:'#e74c3c', spouse:'#e74c3c', wife:'#e74c3c', husband:'#e74c3c', friend:'#e74c3c', sibling:'#e74c3c', brother:'#e74c3c', sister:'#e74c3c' };
-  const getInitials = (n) => n.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
-  const getColor    = (rel) => AVATAR_COLORS[rel?.toLowerCase()] || '#e74c3c';
+  const renderContact = (c) => (
+    <TouchableOpacity key={c._id} style={s.contactCard} onPress={() => setViewContact(c)} activeOpacity={0.85}>
+      <View style={s.contactAvatar}>
+        <Ionicons name="person" size={24} color="#fff" />
+      </View>
+
+      <View style={s.contactBody}>
+        <Text style={s.contactName}>{c.name}</Text>
+        <View style={s.contactMeta}>
+          <Ionicons name="heart-outline" size={12} color="#94a3b8" />
+          <Text style={s.contactRel}>{c.relationship}</Text>
+        </View>
+        <View style={s.contactMeta}>
+          <Ionicons name="call-outline" size={12} color="#e74c3c" />
+          <Text style={s.contactPhone}>{c.phoneNumber}</Text>
+        </View>
+        {c.createdAt && (
+          <View style={[s.contactMeta, { marginTop: 2 }]}>
+            <Ionicons name="calendar-outline" size={12} color="#94a3b8" />
+            <Text style={s.contactDate}>Added: {new Date(c.createdAt).toLocaleDateString()}</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={s.actionsRow}>
+        <TouchableOpacity style={s.callBtn} onPress={() => logCall(c.phoneNumber, c.name)}>
+          <Ionicons name="call" size={14} color="#fff" />
+        </TouchableOpacity>
+        {!isGuest && (
+          <>
+            <TouchableOpacity style={s.smallBtn} onPress={() => startEdit(c)}>
+              <Text style={s.smallBtnTxt}>Edit</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={s.smallBtn} onPress={() => deleteContact(c._id, c.name)}>
+              <Text style={s.smallBtnTxt}>Delete</Text>
+            </TouchableOpacity>
+          </>
+        )}
+      </View>
+    </TouchableOpacity>
+  );
 
   return (
     <View style={s.root}>
@@ -132,8 +217,8 @@ export default function ContactsScreen() {
           <>
             {!isGuest && (
               <View style={s.secHeader}>
-                <TouchableOpacity style={[s.addBtn, showForm && { backgroundColor: '#aaa' }]} onPress={() => setShowForm(!showForm)}>
-                  <Ionicons name={showForm ? 'close' : 'add'} size={14} color="#fff" />
+                <TouchableOpacity style={[s.addBtn, showForm && { backgroundColor: '#e2e8f0' }]} onPress={() => { if (!showForm) startAdd(); else setShowForm(false); }}>
+                  <Ionicons name={showForm ? 'close' : 'add'} size={14} color="#1e293b" />
                   <Text style={s.addBtnTxt}>{showForm ? 'Cancel' : 'Add'}</Text>
                 </TouchableOpacity>
               </View>
@@ -148,10 +233,7 @@ export default function ContactsScreen() {
 
             {showForm && (
               <View style={s.featureCard}>
-                <View style={s.featureCardIcon}>
-                  <Ionicons name="people" size={26} color="#e74c3c" />
-                </View>
-                <Text style={s.featureCardTitle}>New Emergency Contact</Text>
+                <Text style={s.featureCardTitle}>{editingId ? 'Edit Emergency Contact' : 'New Emergency Contact'}</Text>
 
                 <View style={{ marginBottom: 4 }}>
                   <TextInput
@@ -232,57 +314,106 @@ export default function ContactsScreen() {
                   </View>
                 </Modal>
 
-                <TouchableOpacity style={s.saveBtn} onPress={addContact} disabled={saving} activeOpacity={0.85}>
-                  {saving ? <ActivityIndicator size="small" color="#fff" /> : <><Ionicons name="person-add" size={14} color="#fff" /><Text style={s.saveBtnTxt}>Add Contact</Text></>}
+                <TouchableOpacity style={s.saveBtn} onPress={saveContact} disabled={saving} activeOpacity={0.85}>
+                  {saving ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                  ) : (
+                    <>
+                      <Ionicons name={editingId ? 'checkmark' : 'person-add'} size={14} color="#fff" />
+                      <Text style={s.saveBtnTxt}>{editingId ? 'Update Contact' : 'Add Contact'}</Text>
+                    </>
+                  )}
                 </TouchableOpacity>
               </View>
             )}
 
-            {contacts.length === 0 && !showForm ? (
+            {!showForm && contacts.length === 0 && (
               <View style={s.emptyState}>
                 <View style={[s.emptyIconBox, { backgroundColor: '#e8f4fb' }]}>
                   <Ionicons name="people-outline" size={32} color="#2980b9" />
                 </View>
                 <Text style={s.emptyTitle}>No Contacts Yet</Text>
                 <Text style={s.emptyDesc}>Add emergency contacts so responders can reach your family.</Text>
-                {!isGuest && (
-                  <TouchableOpacity style={[s.saveBtn, { marginTop: 20, paddingHorizontal: 28 }]} onPress={() => setShowForm(true)} activeOpacity={0.85}>
-                    <Ionicons name="add" size={14} color="#fff" /><Text style={s.saveBtnTxt}>Add First Contact</Text>
-                  </TouchableOpacity>
-                )}
               </View>
-            ) : (
-              contacts.map(c => (
-                <View key={c._id} style={s.contactCard}>
-                  <View style={[s.contactAvatar, { backgroundColor: getColor(c.relationship) }]}>
-                    <Text style={s.contactAvatarTxt}>{getInitials(c.name)}</Text>
-                  </View>
-                  <View style={s.contactBody}>
-                    <Text style={s.contactName}>{c.name}</Text>
-                    <View style={s.contactMeta}>
-                      <Text style={s.contactRel}>{c.relationship}</Text>
-                    </View>
-                    <View style={s.contactMeta}>
-                      <Text style={s.contactPhone}>{c.phoneNumber}</Text>
-                    </View>
-                  </View>
-                  <View style={{ gap: 8 }}>
-                    <TouchableOpacity style={s.callBtn} onPress={() => logCall(c.phoneNumber, c.name)}>
-                      <Ionicons name="call" size={14} color="#fff" />
-                    </TouchableOpacity>
-                    {!isGuest && (
-                      <TouchableOpacity style={s.delBtn} onPress={() => deleteContact(c._id, c.name)}>
-                        <Ionicons name="trash-outline" size={14} color="#e74c3c" />
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                </View>
-              ))
             )}
+
+            {!showForm && contacts.length > 0 && contacts.map(renderContact)}
           </>
         )}
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      {/* ══ VIEW CONTACT DETAILS (opens when a contact is tapped) ══ */}
+      <Modal visible={!!viewContact} transparent animationType="fade" onRequestClose={() => setViewContact(null)}>
+        <View style={s.viewOverlay}>
+          <View style={s.viewCard}>
+            {viewContact && (
+              <>
+                <View style={s.viewAvatar}>
+                  <Ionicons name="person" size={34} color="#fff" />
+                </View>
+                <Text style={s.viewName}>{viewContact.name}</Text>
+
+                <View style={s.viewRow}>
+                  <Ionicons name="heart-outline" size={18} color="#64748b" />
+                  <View style={s.viewRowBody}>
+                    <Text style={s.viewLabel}>Relationship</Text>
+                    <Text style={s.viewValue}>{viewContact.relationship || '—'}</Text>
+                  </View>
+                </View>
+                <View style={s.viewRow}>
+                  <Ionicons name="call-outline" size={18} color="#64748b" />
+                  <View style={s.viewRowBody}>
+                    <Text style={s.viewLabel}>Phone Number</Text>
+                    <Text style={s.viewValue}>{viewContact.phoneNumber}</Text>
+                  </View>
+                </View>
+                <View style={s.viewRow}>
+                  <Ionicons name="calendar-outline" size={18} color="#64748b" />
+                  <View style={s.viewRowBody}>
+                    <Text style={s.viewLabel}>Date Added</Text>
+                    <Text style={s.viewValue}>
+                      {viewContact.createdAt ? new Date(viewContact.createdAt).toLocaleDateString() : '—'}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={s.viewActions}>
+                  <TouchableOpacity
+                    style={[s.viewBtn, { backgroundColor: '#27ae60' }]}
+                    onPress={() => logCall(viewContact.phoneNumber, viewContact.name)}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons name="call" size={15} color="#fff" />
+                    <Text style={s.viewBtnTxt}>Call</Text>
+                  </TouchableOpacity>
+                  {!isGuest && (
+                    <>
+                      <TouchableOpacity
+                        style={[s.viewBtn, s.viewBtnOutline]}
+                        onPress={() => { const c = viewContact; setViewContact(null); startEdit(c); }}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={s.viewBtnOutlineTxt}>Edit</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[s.viewBtn, s.viewBtnOutline]}
+                        onPress={() => { const c = viewContact; setViewContact(null); deleteContact(c._id, c.name); }}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={s.viewBtnOutlineTxt}>Delete</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
+                </View>
+              </>
+            )}
+            <TouchableOpacity style={s.viewClose} onPress={() => setViewContact(null)} activeOpacity={0.85}>
+              <Text style={s.viewCloseTxt}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -295,14 +426,14 @@ const s = StyleSheet.create({
   secHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginBottom: 14 },
   guestNote: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#fef9ef', borderWidth: 1, borderColor: '#fbe3bf', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 12 },
   guestNoteTxt: { fontSize: 12, color: '#b9770e', fontWeight: '600', flex: 1, flexWrap: 'wrap' },
-  featureCard:     { backgroundColor: '#fff', borderRadius: 18, padding: 18, marginBottom: 12, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8 },
+  featureCard:     { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#e2e8f0', padding: 18, marginBottom: 12 },
   featureCardIcon: { width: 48, height: 48, justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
   featureCardTitle:{ fontSize: 15, fontWeight: '900', color: '#1a1a2e', marginBottom: 10 },
-  textArea: { borderWidth: 1.5, borderColor: '#eee', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#333', backgroundColor: '#fafafa', marginBottom: 10, textAlignVertical: 'top', minHeight: 60 },
+  textArea: { borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#333', backgroundColor: '#fafafa', marginBottom: 10, textAlignVertical: 'top', minHeight: 48 },
   inputError: { borderColor: '#e74c3c', backgroundColor: '#fff5f5' },
   fieldError: { fontSize: 11, color: '#e74c3c', fontWeight: '600', marginTop: -4, marginBottom: 8, marginLeft: 4 },
   fieldLabel: { fontSize: 12, fontWeight: '700', color: '#555', marginBottom: 6, marginLeft: 2 },
-  dropdownBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1.5, borderColor: '#eee', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 14, backgroundColor: '#fafafa', marginBottom: 4 },
+  dropdownBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 14, backgroundColor: '#fafafa', marginBottom: 4 },
   dropdownBtnTxt: { fontSize: 14, color: '#333', fontWeight: '600' },
   dropdownPlaceholder: { fontSize: 14, color: '#ccc' },
   pickerOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
@@ -318,17 +449,35 @@ const s = StyleSheet.create({
   pickerCancelTxt: { fontSize: 15, fontWeight: '700', color: '#555' },
   saveBtn:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#e74c3c', paddingVertical: 15, borderRadius: 14, elevation: 4, shadowColor: '#e74c3c', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 8 },
   saveBtnTxt: { color: '#fff', fontWeight: '800', fontSize: 15 },
-  addBtn:          { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#e74c3c', paddingHorizontal: 13, paddingVertical: 7, borderRadius: 20 },
-  addBtnTxt:       { color: '#fff', fontSize: 12, fontWeight: '700' },
+  addBtn:          { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#f1f5f9', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0' },
+  addBtnTxt:       { color: '#1e293b', fontSize: 12, fontWeight: '700' },
   contactCard:     { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 16, padding: 14, marginBottom: 10, alignItems: 'center', elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 6 },
-  contactAvatar:   { width: 48, height: 48, borderRadius: 15, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  contactAvatarTxt:{ color: '#fff', fontWeight: '900', fontSize: 15 },
+  contactAvatar:   { width: 48, height: 48, borderRadius: 15, backgroundColor: '#94a3b8', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   contactBody:     { flex: 1 },
   contactName:     { fontSize: 14, fontWeight: '800', color: '#1a1a2e', marginBottom: 4 },
   contactMeta:     { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 2 },
   contactRel:      { fontSize: 11, color: '#aaa' },
   contactPhone:    { fontSize: 12, color: '#e74c3c', fontWeight: '700' },
+  contactDate:     { fontSize: 11, color: '#94a3b8' },
+  actionsRow:      { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'flex-end' },
   callBtn:         { width: 34, height: 34, borderRadius: 11, backgroundColor: '#27ae60', justifyContent: 'center', alignItems: 'center' },
+  smallBtn:        { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingVertical: 4, paddingHorizontal: 10, backgroundColor: 'transparent' },
+  smallBtnTxt:     { fontSize: 11, fontWeight: '700', color: '#1e293b' },
+  viewOverlay:  { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', paddingHorizontal: 24, paddingTop: 100, paddingBottom: 24 },
+  viewCard:     { backgroundColor: '#fff', borderRadius: 20, padding: 20 },
+  viewAvatar:   { width: 68, height: 68, borderRadius: 20, backgroundColor: '#94a3b8', justifyContent: 'center', alignItems: 'center', alignSelf: 'center', marginBottom: 10 },
+  viewName:     { fontSize: 18, fontWeight: '800', color: '#1a1a2e', textAlign: 'center', marginBottom: 16 },
+  viewRow:      { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
+  viewRowBody:  { flex: 1 },
+  viewLabel:    { fontSize: 11, color: '#94a3b8', fontWeight: '700', letterSpacing: 0.3 },
+  viewValue:    { fontSize: 15, color: '#0f172a', fontWeight: '700', marginTop: 1 },
+  viewActions:  { flexDirection: 'row', gap: 8, marginTop: 16 },
+  viewBtn:      { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: 10 },
+  viewBtnTxt:   { color: '#fff', fontSize: 13, fontWeight: '800' },
+  viewBtnOutline:    { borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: 'transparent' },
+  viewBtnOutlineTxt: { color: '#1e293b', fontSize: 13, fontWeight: '700' },
+  viewClose:    { marginTop: 12, backgroundColor: '#f0f0f0', borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
+  viewCloseTxt: { fontSize: 14, fontWeight: '700', color: '#555' },
   delBtn:          { width: 34, height: 34, borderRadius: 11, backgroundColor: '#fdecea', justifyContent: 'center', alignItems: 'center' },
   emptyState:  { alignItems: 'center', paddingVertical: 44 },
   emptyIconBox:{ width: 68, height: 68, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginBottom: 14 },

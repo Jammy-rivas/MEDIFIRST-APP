@@ -1,12 +1,18 @@
 const mongoose = require('mongoose');
 
-const chatbotResponseSchema = new mongoose.Schema({
-  intent:    { type: String, required: true, unique: true, trim: true }, // e.g. 'cpr', 'seizure'
-  keywords:  { type: [String], default: [] },                            // trigger words
-  answer:    { type: String, required: true },                           // first-aid guidance
-  category:  { type: String, trim: true },
-  isActive:  { type: Boolean, default: true },
-  priority:  { type: Number, default: 0 },
-}, { timestamps: true });
+// Matches Table 12 (Chatbot Responses) in the manuscript.
+const chatbotResponseSchema = new mongoose.Schema(
+  {
+    intent: { type: String, required: true, unique: true, trim: true },
+    keywords: { type: [String], default: [] },
+    answer: { type: String, required: true },
+    category: { type: String, trim: true, default: '' },
+    isActive: { type: Boolean, default: true },
+    priority: { type: Number, default: 0 },
+  },
+  { timestamps: true }
+);
+
+chatbotResponseSchema.index({ isActive: 1, priority: -1 });
 
 module.exports = mongoose.model('ChatbotResponse', chatbotResponseSchema);

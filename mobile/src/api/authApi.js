@@ -34,3 +34,18 @@ export const resetPasswordWithCode = async (email, code, password) => {
   const response = await api.post('/auth/reset-password-code', { email, code, password });
   return response.data;
 };
+
+export const sendRegisterOtp = async (userData) => {
+  const response = await api.post('/auth/send-register-otp', userData);
+  return response.data;
+};
+
+export const verifyRegisterOtp = async (email, code) => {
+  const response = await api.post('/auth/verify-register-otp', { email, code });
+  return response.data;
+};
+
+export const verifyAdminLoginOtp = async (email, code) => {
+  const response = await api.post('/auth/verify-admin-login-otp', { email, code });
+  return response.data;
+};

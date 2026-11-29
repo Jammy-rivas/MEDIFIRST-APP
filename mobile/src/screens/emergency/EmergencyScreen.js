@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, Modal,
   ScrollView, Linking, Alert, SafeAreaView, StatusBar, Platform,
@@ -6,28 +6,55 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useSelector } from 'react-redux';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { getPublicHotlines } from '../../api/adminApi';
 import api from '../../api/axiosConfig';
 import useCallLogger from '../../utils/useCallLogger';
+import { LOCAL_GUIDES } from '../../data/guideCatalog';
+import { reportEvent } from '../../utils/activityReporter';
 
 const EMERGENCY_NUMBERS = [
-  { title: 'Emergency Services', number: '911', sub: 'Police · Ambulance · Fire Department', icon: 'call', color: '#e74c3c', bg: '#fdecea' },
+  { title: 'Philippine Red Cross', number: '143', sub: 'National Headquarters & Disaster Management', icon: 'call', color: '#e74c3c' },
+  { title: 'National Emergency Hotline', number: '911', sub: 'Police · Ambulance · Fire Department', icon: 'call', color: '#e74c3c' },
 ];
 
-const FIRST_AID_TIPS = [
-  { icon: 'heart',       color: '#e74c3c', title: 'Cardiac Arrest / CPR', tip: 'Call 911. Give 30 compressions at 100–120/min, 2 rescue breaths. Use AED if available. Repeat until help arrives.' },
-  { icon: 'warning',     color: '#e74c3c', title: 'Choking',              tip: 'Give 5 firm back blows between shoulder blades, then 5 abdominal thrusts (Heimlich). Repeat until cleared.' },
-  { icon: 'flame',       color: '#e74c3c', title: 'Burns',                tip: 'Cool under running water for 10–20 min. Do not use ice, butter, or creams. Cover loosely with a sterile bandage.' },
-  { icon: 'bandage',     color: '#e74c3c', title: 'Severe Bleeding',      tip: 'Apply firm continuous pressure with a clean cloth. Do not remove. Elevate the limb if possible and call 911.' },
-  { icon: 'body',        color: '#e74c3c', title: 'Fractures',            tip: 'Keep the injured limb immobilized. Do not try to realign bones. Apply ice packs wrapped in cloth.' },
-  { icon: 'pulse',       color: '#e74c3c', title: 'Seizures',             tip: 'Clear hazards. Place on their side. Do not restrain or put anything in their mouth. Time the seizure.' },
-  { icon: 'thermometer', color: '#e74c3c', title: 'Heat Stroke',          tip: 'Move person to a cooler environment. Remove excess clothing. Apply cool, wet cloths to skin. Call 911 if severe.' },
+// Protocols shown on the Emergency Center. They use the same guides as the First Aid Guides list.
+// Each one shows the guide's own description and opens the full guide when tapped.
+const PROTOCOL_ORDER = [
+  { guideId: 'local_cpr', icon: 'heart' },
+  { guideId: 'local_choking', icon: 'warning' },
+  { guideId: 'local_burns', icon: 'flame' },
+  { guideId: 'local_bleeding', icon: 'bandage' },
+  { guideId: 'local_fractures', icon: 'body' },
+  { guideId: 'local_seizure', icon: 'pulse' },
+  { guideId: 'local_stroke', icon: 'fitness' },
 ];
+
+const PROTOCOLS = PROTOCOL_ORDER.map((p) => {
+  const guide = LOCAL_GUIDES.find((g) => g._id === p.guideId);
+  return guide ? { ...p, guide } : null;
+}).filter(Boolean);
 
 // Removes spaces, dashes, dots and brackets so the messages app reads the number.
 const cleanNumber = (n) => String(n || '').replace(/[\s\-().]/g, '');
 
-function SectionHeader({ title, labelColor }) {
+// Builds an accurate subtitle from the user's saved emergency contacts.
+// TIP: move this into src/utils/ and import it in UserHomeScreen too, so both stay in sync.
+const getNotifySubtitle = (contacts, isGuest) => {
+  if (isGuest) return 'Sign in and add emergency contacts to use this';
+  if (!contacts || contacts.length === 0) {
+    return 'Add emergency contacts in your Profile to use this';
+  }
+  const names = contacts.map((c) => (c.name || '').trim()).filter(Boolean);
+  if (names.length === 0) {
+    return `Send your location to ${contacts.length} saved contact${contacts.length > 1 ? 's' : ''}`;
+  }
+  if (names.length === 1) return `Send your location to ${names[0]}`;
+  if (names.length === 2) return `Send your location to ${names[0]} and ${names[1]}`;
+  return `Send your location to ${names[0]}, ${names[1]} and ${names.length - 2} more`;
+};
+
+function SectionHeader({ title }) {
   return (
     <View style={styles.sectionHeader}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -45,6 +72,7 @@ const openSms = async (number, message) => {
 };
 
 export default function EmergencyScreen() {
+  const navigation = useNavigation();
   const [locating, setLocating] = useState(false);
   const [adminHotlines, setAdminHotlines] = useState([]);
   const [contacts, setContacts] = useState([]);
@@ -67,8 +95,19 @@ export default function EmergencyScreen() {
     }
   };
 
+  // Reload contacts every time this screen comes into focus,
+  // so the subtitle updates after the user adds/edits/removes a contact in Profile.
+  useFocusEffect(
+    useCallback(() => {
+      if (isGuest) {
+        setContacts([]);
+      } else {
+        loadContacts();
+      }
+    }, [isGuest])
+  );
+
   useEffect(() => {
-    loadContacts();
     (async () => {
       try {
         const d = await getPublicHotlines();
@@ -77,20 +116,24 @@ export default function EmergencyScreen() {
     })();
   }, []);
 
-  // Admin-managed hotlines (from backend) take priority, then the built-in list as fallback.
+  // Admin-managed hotlines take priority, then the built-in list as a fallback.
   const hotlines = [
     ...adminHotlines.map((h) => ({
       title: h.name, number: h.number, sub: h.description || 'Admin-managed hotline',
-      icon: 'call', color: '#e74c3c', bg: '#fdecea',
     })),
     ...EMERGENCY_NUMBERS,
   ];
 
   const callNumber = (number, title) => {
-    Alert.alert(`📞 ${title}`, `Call ${number}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Call Now', style: 'destructive', onPress: () => dialAndLog(number, title) },
-    ]);
+    dialAndLog(number, title);
+  };
+
+  // Opens the guide itself, so the protocol summary and the full guide always match.
+  const openProtocol = (guide) => {
+    navigation.navigate('Guides', {
+      screen: 'GuideDetail',
+      params: { guideId: guide._id, title: guide.title, localGuide: guide },
+    });
   };
 
   // Gets the location, then opens the contact list. Each contact gets its own Send button.
@@ -108,14 +151,10 @@ export default function EmergencyScreen() {
       const mapsLink = `https://maps.google.com/?q=${latitude},${longitude}`;
       const msg = `🚨 EMERGENCY! I need help!\nMy location: ${mapsLink}\nLat: ${latitude.toFixed(6)}, Long: ${longitude.toFixed(6)}`;
 
-      // Reload contacts so the list is current.
       const latest = await loadContacts();
 
       if (latest.length === 0) {
-        Alert.alert(
-          'No Emergency Contacts',
-          'Add emergency contacts in your Profile first.'
-        );
+        Alert.alert('No Emergency Contacts', 'Add emergency contacts in your Profile first.');
         return;
       }
 
@@ -130,9 +169,15 @@ export default function EmergencyScreen() {
   };
 
   // Opens the messages app for one contact.
+  // Events are only reported when the messages app actually opened.
   const sendTo = async (contact) => {
     const opened = await openSms(cleanNumber(contact.phoneNumber), notifyMsg);
-    if (!opened) Alert.alert('Could not open messages', 'Your phone could not open the messages app.');
+    if (opened) {
+      reportEvent('emergency_sms_opened');
+      reportEvent('report_submitted');
+    } else {
+      Alert.alert('Could not open messages', 'Your phone could not open the messages app.');
+    }
   };
 
   return (
@@ -140,9 +185,7 @@ export default function EmergencyScreen() {
 
       {/* ══ HEADER ══ */}
       <SafeAreaView style={styles.appHeader}>
-        {Platform.OS === 'android' && (
-          <View style={{ height: StatusBar.currentHeight || 0 }} />
-        )}
+        {Platform.OS === 'android' && <View style={{ height: StatusBar.currentHeight || 0 }} />}
         <View style={styles.hdrInner}>
           <View>
             <Text style={styles.hdrTitle}>Emergency Center</Text>
@@ -152,7 +195,7 @@ export default function EmergencyScreen() {
       </SafeAreaView>
 
       {/* ══ QUICK ACTIONS ══ */}
-      <SectionHeader label="QUICK ACTIONS" title="Emergency Tools" labelColor="#e74c3c" />
+      <SectionHeader title="Emergency Tools" />
 
       <View style={styles.unifiedCard}>
         <TouchableOpacity style={styles.cardRow} onPress={() => callNumber('911', 'Emergency Services')} activeOpacity={0.82}>
@@ -163,7 +206,7 @@ export default function EmergencyScreen() {
             <Text style={styles.rowTitle}>Call 911</Text>
             <Text style={styles.rowSub}>Ambulance · Fire · Police</Text>
           </View>
-          <View style={[styles.rowBadge, { backgroundColor: '#fdecea' }]}>
+          <View style={styles.rowBadge}>
             <Text style={styles.rowBadgeText}>CALL</Text>
           </View>
         </TouchableOpacity>
@@ -174,20 +217,18 @@ export default function EmergencyScreen() {
           </View>
           <View style={styles.rowText}>
             <Text style={styles.rowTitle}>{locating ? 'Getting Location…' : 'Notify My Contacts'}</Text>
-            <Text style={styles.rowSub}>
-              {contacts.length > 0
-                ? 'Send Location based on emergency contacts'
-                : 'Add emergency contacts in your Profile to use this'}
+            <Text style={styles.rowSub} numberOfLines={2}>
+              {getNotifySubtitle(contacts, isGuest)}
             </Text>
           </View>
-          <View style={[styles.rowBadge, { backgroundColor: '#e9f7ef' }]}>
+          <View style={styles.rowBadge}>
             <Text style={styles.rowBadgeText}>SMS</Text>
           </View>
         </TouchableOpacity>
       </View>
 
       {/* ══ EMERGENCY NUMBERS ══ */}
-      <SectionHeader label="EMERGENCY NUMBERS" title="Emergency Numbers" labelColor="#e74c3c" />
+      <SectionHeader title="Emergency Numbers" />
 
       <View style={styles.unifiedCard}>
         {hotlines.map((e, idx) => (
@@ -205,32 +246,40 @@ export default function EmergencyScreen() {
         ))}
       </View>
 
-      {/* ══ FIRST AID PROTOCOLS ══ */}
-      <SectionHeader label="QUICK REFERENCE" title="First Aid Protocols" labelColor="#e74c3c" />
+      {/* ══ FIRST AID PROTOCOLS (same content as the guides) ══ */}
+      <SectionHeader title="First Aid Protocols" />
 
       <View style={styles.unifiedCard}>
-        {FIRST_AID_TIPS.map((item, idx) => (
-          <React.Fragment key={item.title}>
-            <View style={styles.tipRow}>
+        {PROTOCOLS.map((p, idx) => (
+          <React.Fragment key={p.guideId}>
+            <TouchableOpacity style={styles.tipRow} onPress={() => openProtocol(p.guide)} activeOpacity={0.82}>
               <View style={styles.tipIcon}>
-                <Ionicons name={item.icon} size={22} color={item.color} />
+                <Ionicons name={p.icon} size={22} color="#e74c3c" />
               </View>
               <View style={styles.tipBody}>
-                <Text style={styles.tipTitle}>{item.title}</Text>
-                <Text style={styles.tipText}>{item.tip}</Text>
+                <Text style={styles.tipTitle}>{p.guide.title}</Text>
+                <Text style={styles.tipText}>{p.guide.description}</Text>
+                <Text style={styles.tipMore}>View steps →</Text>
               </View>
-            </View>
-            {idx < FIRST_AID_TIPS.length - 1 && <View style={styles.cardDivider} />}
+            </TouchableOpacity>
+            {idx < PROTOCOLS.length - 1 && <View style={styles.cardDivider} />}
           </React.Fragment>
         ))}
       </View>
 
-      {/* ── Disclaimer ── */}
-      <View style={styles.disclaimer}>
-        <Ionicons name="shield-checkmark" size={15} color="#aaa" />
-        <Text style={styles.disclaimerText}>
-          This app provides general first aid guidance only and is not a substitute for professional medical advice. Always seek qualified emergency assistance immediately.
-        </Text>
+      {/* ══ DISCLAIMER ══ */}
+      <View style={styles.unifiedCard}>
+        <View style={styles.tipRow}>
+          <View style={styles.tipIcon}>
+            <Ionicons name="alert-circle" size={22} color="#f39c12" />
+          </View>
+          <View style={styles.tipBody}>
+            <Text style={styles.tipTitle}>Disclaimer</Text>
+            <Text style={styles.tipText}>
+              This app provides general first-aid guidance for informational purposes only and is not a medical substitute. Always <Text style={{ fontWeight: '700', color: '#c0392b' }}>call 911</Text> or your local emergency number.
+            </Text>
+          </View>
+        </View>
       </View>
 
       <View style={{ height: 30 }} />
@@ -271,48 +320,45 @@ export default function EmergencyScreen() {
 }
 
 const styles = StyleSheet.create({
-  container:        { flex: 1, backgroundColor: '#f5f6f8' },
+  container: { flex: 1, backgroundColor: '#f5f6f8' },
   contentContainer: { paddingBottom: 20 },
 
   appHeader: { backgroundColor: '#e74c3c', elevation: 6, shadowColor: '#c0392b', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 8 },
-  hdrInner:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, paddingTop: 24 },
-  hdrTitle:  { fontSize: 18, fontWeight: '900', color: '#fff', letterSpacing: 0.5 },
-  hdrSub:    { fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 1, fontStyle: 'italic' },
+  hdrInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, paddingTop: 24 },
+  hdrTitle: { fontSize: 18, fontWeight: '900', color: '#fff', letterSpacing: 0.5 },
+  hdrSub: { fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 1, fontStyle: 'italic' },
 
   sectionHeader: { paddingHorizontal: 16, marginTop: 10, marginBottom: 12 },
-  sectionLabel:  { fontSize: 11, fontWeight: '800', letterSpacing: 1.5 },
-  sectionTitle:  { fontSize: 18, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
+  sectionTitle: { fontSize: 18, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
 
   unifiedCard: { marginHorizontal: 16, backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 16 },
-  cardRow:     { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 13 },
+  cardRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 13 },
   cardDivider: { height: 1, backgroundColor: '#f3f4f6', marginHorizontal: 16 },
-  rowIcon:     { width: 46, height: 46, borderRadius: 13, justifyContent: 'center', alignItems: 'center' },
-  rowText:     { flex: 1 },
-  rowTitle:    { fontSize: 15, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
-  rowNumber:   { fontSize: 13, fontWeight: '600', color: '#0f172a', marginTop: 2 },
-  rowSub:      { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18 },
-  rowBadge:    { backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
-  rowBadgeText:{ fontSize: 11, fontWeight: '800', color: '#555', letterSpacing: 0.4 },
+  rowIcon: { width: 46, height: 46, borderRadius: 13, justifyContent: 'center', alignItems: 'center' },
+  rowText: { flex: 1 },
+  rowTitle: { fontSize: 15, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
+  rowNumber: { fontSize: 13, fontWeight: '600', color: '#0f172a', marginTop: 2 },
+  rowSub: { fontSize: 12.5, fontWeight: '400', color: '#0f172a', lineHeight: 18 },
+  rowBadge: { backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 },
+  rowBadgeText: { fontSize: 11, fontWeight: '800', color: '#555', letterSpacing: 0.4 },
 
-  tipRow:   { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 14, gap: 13, alignItems: 'flex-start' },
-  tipIcon:  { width: 42, height: 42, justifyContent: 'center', alignItems: 'center', marginTop: 1 },
-  tipBody:  { flex: 1 },
+  tipRow: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 14, gap: 13, alignItems: 'flex-start' },
+  tipIcon: { width: 42, height: 42, justifyContent: 'center', alignItems: 'center', marginTop: 1 },
+  tipBody: { flex: 1 },
   tipTitle: { fontSize: 15, fontWeight: '900', color: '#0f172a', marginBottom: 2, letterSpacing: 0.2 },
-  tipText:  { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18 },
-
-  disclaimer:     { flexDirection: 'row', alignItems: 'flex-start', gap: 9, marginHorizontal: 16, marginTop: 20, padding: 14, backgroundColor: '#f0f0f0', borderRadius: 12 },
-  disclaimerText: { flex: 1, fontSize: 12.5, color: '#0f172a', fontWeight: '500', lineHeight: 18 },
+  tipText: { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18 },
+  tipMore: { fontSize: 12, fontWeight: '800', color: '#e74c3c', marginTop: 6 },
 
   sheetOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  sheet:        { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: 28 },
-  sheetHandle:  { width: 40, height: 5, borderRadius: 3, backgroundColor: '#ddd', alignSelf: 'center', marginBottom: 12 },
-  sheetTitle:   { fontSize: 17, fontWeight: '800', color: '#1a1a2e', textAlign: 'center' },
-  sheetSub:     { fontSize: 12, color: '#64748b', textAlign: 'center', marginTop: 4, marginBottom: 14, lineHeight: 17 },
-  contactRow:   { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', gap: 10 },
-  contactName:  { fontSize: 14, fontWeight: '800', color: '#1a1a2e' },
-  contactNum:   { fontSize: 13, color: '#64748b', marginTop: 2 },
-  sendBtn:      { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#27ae60', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
-  sendBtnTxt:   { color: '#fff', fontSize: 13, fontWeight: '800' },
-  sheetCancel:  { marginTop: 14, backgroundColor: '#f0f0f0', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
+  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: 28 },
+  sheetHandle: { width: 40, height: 5, borderRadius: 3, backgroundColor: '#ddd', alignSelf: 'center', marginBottom: 12 },
+  sheetTitle: { fontSize: 17, fontWeight: '800', color: '#1a1a2e', textAlign: 'center' },
+  sheetSub: { fontSize: 12, color: '#64748b', textAlign: 'center', marginTop: 4, marginBottom: 14, lineHeight: 17 },
+  contactRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', gap: 10 },
+  contactName: { fontSize: 14, fontWeight: '800', color: '#1a1a2e' },
+  contactNum: { fontSize: 13, color: '#64748b', marginTop: 2 },
+  sendBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#27ae60', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10 },
+  sendBtnTxt: { color: '#fff', fontSize: 13, fontWeight: '800' },
+  sheetCancel: { marginTop: 14, backgroundColor: '#f0f0f0', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
   sheetCancelTxt: { fontSize: 15, fontWeight: '700', color: '#555' },
 });

@@ -5,8 +5,10 @@ const uploadController = require('../controllers/firstAidUploadController');
 const uploadGuideImage = require('../middlewares/uploadGuideImage');
 const authMiddleware = require('../middlewares/authMiddleware');
 const adminMiddleware = require('../middlewares/adminMiddleware');
+const guideViewController = require('../controllers/guideViewController');
 
 // Public reads
+router.post('/view', guideViewController.recordView);
 router.get('/', firstAidController.getAllGuides);
 router.get('/category/:category', firstAidController.getByCategory);
 router.get('/:id', firstAidController.getGuideById);

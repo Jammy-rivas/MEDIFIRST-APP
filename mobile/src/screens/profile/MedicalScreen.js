@@ -14,11 +14,12 @@ export default function MedicalScreen() {
   const { 
     profile, isGuest, editing, setEditing, 
     bloodType, setBloodType, allergies, setAllergies, 
-    conditions, setConditions, saving, saveMedical 
+    conditions, setConditions, emergencyNotes, setEmergencyNotes, saving, saveMedical 
   } = useProfile();
   
   const allergyList = profile?.medicalProfile?.allergies || [];
   const condList    = profile?.medicalProfile?.medicalConditions || [];
+  const notesVal    = profile?.medicalProfile?.emergencyNotes || '';
 
   const handleSave = async () => {
     try {
@@ -151,6 +152,32 @@ export default function MedicalScreen() {
               )}
             </View>
           </View>
+
+          <View style={s.medicalDivider} />
+
+          {/* Emergency Notes Row */}
+          <View style={s.medicalRow}>
+            <View style={s.medicalRowIcon}>
+              <Ionicons name="document-text" size={20} color="#e74c3c" />
+            </View>
+            <View style={s.medicalRowBody}>
+              <Text style={s.medicalRowTitle}>Emergency Notes</Text>
+              {editing ? (
+                <TextInput 
+                  style={s.textArea} 
+                  value={emergencyNotes} 
+                  onChangeText={setEmergencyNotes} 
+                  placeholder="Add any specific emergency notes or instructions..." 
+                  placeholderTextColor="#aaa" 
+                  multiline 
+                />
+              ) : notesVal ? (
+                <Text style={s.notesValueTxt}>{notesVal}</Text>
+              ) : (
+                <Text style={s.nilTxt}>No emergency notes added</Text>
+              )}
+            </View>
+          </View>
         </View>
 
         {editing && (
@@ -253,6 +280,7 @@ const s = StyleSheet.create({
   textArea:    { backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0', padding: 12, fontSize: 13.5, color: '#1e293b', minHeight: 65, textAlignVertical: 'top', marginTop: 4 },
   tagWrap:     { flexDirection: 'column', gap: 3, marginTop: 2 },
   plainTag:    { fontSize: 13.5, color: '#1a1a2e', fontWeight: '500' },
+  notesValueTxt: { fontSize: 13.5, color: '#1e293b', fontWeight: '500', lineHeight: 18 },
   nilTxt:      { fontSize: 13, color: '#94a3b8', fontStyle: 'italic' },
   
   saveBtn:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#e74c3c', borderRadius: 14, paddingVertical: 14, elevation: 3, shadowColor: '#c0392b', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 4, marginBottom: 14 },

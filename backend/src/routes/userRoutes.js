@@ -14,6 +14,7 @@ router.put('/medical-profile', userController.updateMedicalProfile);
 router.get('/emergency-contacts', userController.getEmergencyContacts);
 router.post('/emergency-contacts', userController.addEmergencyContact);
 router.delete('/emergency-contacts/:contactId', userController.deleteEmergencyContact);
+router.put('/emergency-contacts/:contactId', userController.updateEmergencyContact);
 
 // Notifications (user side)
 router.get('/notifications', notificationController.getMyNotifications);

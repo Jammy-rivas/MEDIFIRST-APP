@@ -1,83 +1,81 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, StatusBar, Platform, RefreshControl,
-  ActivityIndicator, TouchableOpacity
+  ActivityIndicator, TouchableOpacity,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useDispatch } from 'react-redux';
+import { useNavigation } from '@react-navigation/native';
 import { loadAlertsWithCache } from '../../api/alertsCache';
 import {
-  setUnread, clearUnread, loadGuestSeenIds, loadDismissedIds, computeUnread, markGuestAllSeen, markGuestOneSeen
+  setUnread, clearUnread, loadGuestSeenIds, computeUnread, markGuestAllSeen, markGuestOneSeen,
 } from '../../store/notifSlice';
 
+// Guest version: read-only. Guests can read and mark alerts as read, but cannot delete them.
+// Icons and labels are plain colored text, with no background.
 const TYPE_META = {
-  emergency: { icon: 'warning',            color: '#e74c3c', bg: '#fdecea', label: 'EMERGENCY' },
-  alert:     { icon: 'megaphone',          color: '#e67e22', bg: '#fef5ec', label: 'ADMIN ALERT' },
-  update:    { icon: 'refresh-circle',     color: '#2980b9', bg: '#eaf2fd', label: 'SYSTEM UPDATE' },
-  info:      { icon: 'information-circle', color: '#27ae60', bg: '#e8f8f5', label: 'INFO' },
+  emergency: { icon: 'warning', color: '#e74c3c', label: 'EMERGENCY' },
+  alert: { icon: 'megaphone', color: '#e67e22', label: 'ALERT' },
+  update: { icon: 'refresh-circle', color: '#2980b9', label: 'SYSTEM UPDATE' },
+  info: { icon: 'information-circle', color: '#27ae60', label: 'INFO' },
 };
 
 const FILTERS = ['All', 'Emergency', 'Alerts', 'Updates'];
 
-export default function GuestAlertsScreen({ navigation }) {
+export default function GuestAlertsScreen() {
   const dispatch = useDispatch();
+  const navigation = useNavigation();
 
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [activeFilter, setActiveFilter] = useState('All');
   const [seenIds, setSeenIds] = useState([]);
-  const [dismissedIds, setDismissedIds] = useState([]);
 
   const load = useCallback(async () => {
     try {
       const { list } = await loadAlertsWithCache();
-      const [seen, dismissed] = await Promise.all([loadGuestSeenIds(), loadDismissedIds()]);
-      setItems(list || []);
+      const seen = await loadGuestSeenIds();
+      setItems(list);
       setSeenIds(seen);
-      setDismissedIds(dismissed);
-      const visible = (list || []).filter((n) => !dismissed.includes(n._id));
-      const unread = computeUnread(visible, seen);
-      dispatch(setUnread(unread));
-      if (unread === 0) await markGuestAllSeen(visible);
+      dispatch(setUnread(computeUnread(list, seen)));
     } catch {
+      // Keep whatever is on screen if the request fails.
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, [dispatch]);
 
+  // Marks one alert as read when the guest taps it.
   const handleMarkRead = useCallback(async (id) => {
     await markGuestOneSeen(id);
     const next = [...new Set([...seenIds, id])];
     setSeenIds(next);
-    const visible = items.filter((n) => !dismissedIds.includes(n._id));
-    dispatch(setUnread(computeUnread(visible, next)));
-  }, [dispatch, seenIds, items, dismissedIds]);
+    dispatch(setUnread(computeUnread(items, next)));
+  }, [dispatch, seenIds, items]);
 
   useEffect(() => {
     load();
   }, [load]);
 
+  // After the first load, mark the alerts as read after a short delay so NEW shows briefly.
   useEffect(() => {
-    if (loading) return;
-    const visible = items.filter((n) => !dismissedIds.includes(n._id));
-    if (visible.length === 0) return;
+    if (loading || items.length === 0) return;
     const t = setTimeout(async () => {
-      await markGuestAllSeen(visible);
-      setSeenIds(visible.map((n) => n._id));
+      await markGuestAllSeen(items);
+      setSeenIds(items.map((n) => n._id));
       dispatch(clearUnread());
     }, 600);
     return () => clearTimeout(t);
-  }, [loading, items, dismissedIds, dispatch]);
+  }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filteredItems = useMemo(() => {
-    const base = items.filter((n) => !dismissedIds.includes(n._id));
-    if (activeFilter === 'Emergency') return base.filter((i) => i.type === 'emergency');
-    if (activeFilter === 'Alerts')    return base.filter((i) => i.type === 'alert');
-    if (activeFilter === 'Updates')   return base.filter((i) => i.type === 'update' || i.type === 'info');
-    return base;
-  }, [items, activeFilter, dismissedIds]);
+    if (activeFilter === 'Emergency') return items.filter((i) => i.type === 'emergency');
+    if (activeFilter === 'Alerts') return items.filter((i) => i.type === 'alert');
+    if (activeFilter === 'Updates') return items.filter((i) => i.type === 'update' || i.type === 'info');
+    return items;
+  }, [items, activeFilter]);
 
   const formatTime = (dateStr) => {
     if (!dateStr) return '';
@@ -100,14 +98,22 @@ export default function GuestAlertsScreen({ navigation }) {
             refreshing={refreshing}
             onRefresh={() => { setRefreshing(true); load(); }}
             tintColor="#e74c3c"
-            progressViewOffset={40}
           />
         }
       >
-        <Header navigation={navigation} />
+        <View style={s.header}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+            <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginRight: 12 }} hitSlop={8}>
+              <Ionicons name="chevron-back" size={24} color="#fff" />
+            </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <Text style={s.welcomeTitle}>Notifications</Text>
+              <Text style={s.welcomeSub}>Notification Appear Here</Text>
+            </View>
+          </View>
+        </View>
 
         <View style={s.cardContainer}>
-          {/* Filter tabs */}
           <View style={s.filterContainer}>
             {FILTERS.map((cat) => {
               const isActive = activeFilter === cat;
@@ -127,7 +133,7 @@ export default function GuestAlertsScreen({ navigation }) {
           {loading ? (
             <View style={s.centerLoader}>
               <ActivityIndicator color="#e74c3c" size="large" />
-              <Text style={s.loadingTxt}>Syncing Active Notifications... </Text>
+              <Text style={s.loadingTxt}>Syncing Active Notifications...</Text>
             </View>
           ) : filteredItems.length === 0 ? (
             <View style={s.emptyBox}>
@@ -139,7 +145,7 @@ export default function GuestAlertsScreen({ navigation }) {
               </Text>
               <Text style={s.emptySub}>
                 {activeFilter === 'All'
-                  ? 'Currently, There are no active notification. Any future notifications will be displayed in this section, so you can stay informed about important updates.'
+                  ? 'Currently, there are no active notifications. Any future notifications will be displayed here.'
                   : `No recent announcements found under the "${activeFilter}" category.`}
               </Text>
             </View>
@@ -154,10 +160,10 @@ export default function GuestAlertsScreen({ navigation }) {
                   onPress={() => isUnread && handleMarkRead(n._id)}
                   style={[
                     s.notifCard,
-                    isUnread && { borderLeftWidth: 4, borderLeftColor: m.color, backgroundColor: m.bg },
+                    isUnread && { borderLeftWidth: 4, borderLeftColor: m.color },
                   ]}
                 >
-                  <View style={[s.iconBox, { backgroundColor: m.bg }]}>
+                  <View style={s.iconBox}>
                     <Ionicons name={m.icon} size={22} color={m.color} />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -166,23 +172,13 @@ export default function GuestAlertsScreen({ navigation }) {
                         {isUnread && <View style={s.newDot} />}
                         <Text style={s.title} numberOfLines={1}>{n.title}</Text>
                       </View>
-                      <View style={[s.tag, { backgroundColor: m.bg }]}>
-                        <Text style={[s.tagTxt, { color: m.color }]}>{m.label}</Text>
-                      </View>
+                      <Text style={[s.tagTxt, { color: m.color }]}>{m.label}</Text>
                     </View>
                     <Text style={s.msg}>{n.message}</Text>
                     <View style={s.cardBottomRow}>
-                      <View style={s.adminBadgeRow}>
-                      </View>
                       <Text style={s.time}>{formatTime(n.createdAt)}</Text>
                     </View>
-                    {isUnread && (
-                      <View style={s.cardActions}>
-                        <View style={s.newBadge}>
-                          <Text style={s.newBadgeTxt}>NEW</Text>
-                        </View>
-                      </View>
-                    )}
+                    {isUnread && <Text style={s.newTxt}>NEW</Text>}
                   </View>
                 </TouchableOpacity>
               );
@@ -196,28 +192,8 @@ export default function GuestAlertsScreen({ navigation }) {
   );
 }
 
-const Header = ({ navigation }) => (
-    <View style={s.header}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-        <TouchableOpacity 
-          onPress={() => {
-            navigation.goBack();
-          }}
-          activeOpacity={0.7}
-          style={{ marginRight: 12, padding: 2 }}
-        >
-          <Ionicons name="chevron-back" size={24} color="#fff" />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={s.welcomeTitle}>Notifications</Text>
-          <Text style={s.welcomeSub}>Receive Active Notifications</Text>
-        </View>
-      </View>
-    </View>
-  );
-
 const s = StyleSheet.create({
-  root:   { flex: 1, backgroundColor: '#f5f6f8' },
+  root: { flex: 1, backgroundColor: '#f5f6f8' },
   scroll: { flexGrow: 1, backgroundColor: '#f5f6f8' },
 
   header: {
@@ -227,7 +203,7 @@ const s = StyleSheet.create({
     paddingBottom: 18,
   },
   welcomeTitle: { fontSize: 18, fontWeight: '800', color: '#fff', marginBottom: 2 },
-  welcomeSub:   { fontSize: 12, color: 'rgba(255,255,255,0.85)' },
+  welcomeSub: { fontSize: 12, color: 'rgba(255,255,255,0.85)' },
 
   filterContainer: {
     flexDirection: 'row',
@@ -245,7 +221,7 @@ const s = StyleSheet.create({
     shadowRadius: 2,
     elevation: 2,
   },
-  filterTabText:       { fontSize: 12, fontWeight: '600', color: '#64748b', textAlign: 'center' },
+  filterTabText: { fontSize: 12, fontWeight: '600', color: '#64748b', textAlign: 'center' },
   filterTabTextActive: { color: '#e74c3c', fontWeight: '800' },
 
   cardContainer: {
@@ -258,9 +234,6 @@ const s = StyleSheet.create({
     minHeight: 450,
   },
 
-  newBadge:    { backgroundColor: '#e74c3c', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  newBadgeTxt: { fontSize: 10, fontWeight: '800', color: '#fff', letterSpacing: 0.5 },
-
   notifCard: {
     flexDirection: 'row',
     backgroundColor: '#f8f9fa',
@@ -271,25 +244,24 @@ const s = StyleSheet.create({
     borderColor: '#edf2f7',
     overflow: 'hidden',
   },
-  newDot:         { width: 8, height: 8, borderRadius: 4, backgroundColor: '#e74c3c', marginRight: 6 },
-  iconBox:        { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 10 },
-  cardTopRow:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 },
-  title:          { fontSize: 15, fontWeight: '900', color: '#0f172a', flex: 1, letterSpacing: 0.2 },
-  msg:            { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18, marginBottom: 6 },
-  cardBottomRow:  { flexDirection: 'row', alignItems: 'center' },
-  adminBadgeRow:  { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  adminSenderTxt: { fontSize: 11, fontWeight: '700', color: '#e74c3c' },
-  dotSep:         { marginHorizontal: 6, color: '#ccc', fontSize: 12 },
-  time:           { fontSize: 11, color: '#a0aec0', fontWeight: '500' },
-  cardActions:    { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
-  tag:            { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 },
-  tagTxt:         { fontSize: 9, fontWeight: '800', letterSpacing: 0.3 },
+  newDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#e74c3c', marginRight: 6 },
+  iconBox: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center', marginRight: 10 },
+  cardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 },
+  title: { fontSize: 14, fontWeight: '800', color: '#1a1a2e', flex: 1 },
+  msg: { fontSize: 13, color: '#4a5568', lineHeight: 18, marginBottom: 6 },
+  cardBottomRow: { flexDirection: 'row', alignItems: 'center' },
+  time: { fontSize: 11, color: '#a0aec0', fontWeight: '500' },
+  newTxt: { fontSize: 11, fontWeight: '800', color: '#e74c3c', letterSpacing: 0.5, marginTop: 6 },
+  tagTxt: { fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
 
   centerLoader: { paddingVertical: 40, alignItems: 'center', gap: 10 },
-  loadingTxt:   { fontSize: 13, color: '#888', fontWeight: '500' },
+  loadingTxt: { fontSize: 13, color: '#888', fontWeight: '500' },
 
-  emptyBox:        { alignItems: 'center', paddingVertical: 36, paddingHorizontal: 20 },
-  emptyIconCircle: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#f0f4f8', justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
-  empty:           { textAlign: 'center', color: '#1a1a2e', fontSize: 15, fontWeight: '800' },
-  emptySub:        { textAlign: 'center', color: '#718096', marginTop: 4, fontSize: 12, lineHeight: 17 },
+  emptyBox: { alignItems: 'center', paddingVertical: 36, paddingHorizontal: 20 },
+  emptyIconCircle: {
+    width: 64, height: 64, borderRadius: 32, backgroundColor: '#f0f4f8',
+    justifyContent: 'center', alignItems: 'center', marginBottom: 12,
+  },
+  empty: { textAlign: 'center', color: '#1a1a2e', fontSize: 15, fontWeight: '800' },
+  emptySub: { textAlign: 'center', color: '#718096', marginTop: 4, fontSize: 12, lineHeight: 17 },
 });

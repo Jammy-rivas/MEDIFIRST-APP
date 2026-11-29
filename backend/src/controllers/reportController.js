@@ -37,3 +37,16 @@ exports.getAllReports = async (req, res) => {
     res.status(500).json({ success: false, message: 'Server error', error: e.message });
   }
 };
+
+exports.deleteReport = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const deleted = await Report.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Report not found' });
+    }
+    res.json({ success: true, message: 'Report deleted successfully' });
+  } catch (e) {
+    res.status(500).json({ success: false, message: 'Server error', error: e.message });
+  }
+};

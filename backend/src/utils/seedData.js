@@ -71,34 +71,6 @@ const guides = [
     isOfflineAvailable: true
   },
   {
-    title: 'Heat Stroke — Emergency Response',
-    category: 'heatstroke',
-    description: 'Heat stroke is a serious condition that occurs when the body overheats and cannot cool itself properly.',
-    severity: 'high',
-    steps: [
-      { stepNumber: 1, title: 'Stay in the shade', description: 'Move the person to a shaded area and help them rest.' },
-      { stepNumber: 2, title: 'Find a cool indoor space', description: 'If outdoors or hot, move the person to a cooler indoor space.' },
-      { stepNumber: 3, title: 'Cool down the person', description: 'Apply cool water, damp cloths, or ice packs to the neck, armpits, and groin.' },
-      { stepNumber: 4, title: 'Call emergency services if needed', description: 'If the person is unconscious, confused, or has a high body temperature, call 911 immediately.' }
-    ],
-
-    isOfflineAvailable: true
-  },
-  {
-    title: 'Poisoning — Emergency Care',
-    category: 'poisoning',
-    description: 'Poisoning is a medical emergency requiring immediate attention.',
-    severity: 'critical',
-    steps: [
-      { stepNumber: 1, title: 'Getting Immediate Help', description: 'If you suspect poisoning, call 911 or Poison Control (1-800-222-1222) immediately.' },
-      { stepNumber: 2, title: 'Get immediate help if intentional', description: 'If you suspect intentional poisoning, call 911 immediately and do not leave the person alone.' },
-      { stepNumber: 3, title: 'Contact Poison Control if no symptoms', description: 'If the person is conscious and alert, contact Poison Control for guidance even if there are no symptoms.' },
-      { stepNumber: 4, title: 'Provide information to medical professionals', description: 'Tell them what substance was ingested, inhaled, or absorbed, and when it happened.' },
-      { stepNumber: 5, title: 'Accompany the person to medical care', description: 'Stay with the person until they receive medical care and provide any necessary information to medical staff.' }
-    ],
-    isOfflineAvailable: true
-  },
-  {
     title: 'Seizure — Emergency Response',
     category: 'seizures',
     description: 'A seizure is a sudden electrical disturbance in the brain. Knowing how to respond safely can prevent injury.',
@@ -137,7 +109,6 @@ const guides = [
       { stepNumber: 2, title: 'Do the F.A.S.T test', description: 'Face drooping, A: Arm weakness, S: Speech difficulty, T: Time to call 911.' },
       { stepNumber: 3, title: 'Call 911 immediately', description: 'Every minute matters. Do not wait to see if symptoms improve.' },
       { stepNumber: 4, title: 'Keep the person calm and still', description: 'Have them lie down with head slightly elevated. Do not give food or drink.' },
-      { stepNumber: 5, title: 'Note the time of symptom onset', description: 'Record exactly when the symptoms began to assist hospital doctors with treatment.' }
     ],
     isOfflineAvailable: true
   }

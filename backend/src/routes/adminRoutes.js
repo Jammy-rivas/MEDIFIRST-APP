@@ -6,6 +6,8 @@ const settingsController = require('../controllers/settingsController');
 const notificationController = require('../controllers/notificationController');
 const reportController = require('../controllers/reportController');
 const activityLogController = require('../controllers/activityLogController');
+const systemLogController = require('../controllers/systemLogController');
+const guideViewController = require('../controllers/guideViewController');
 
 router.use(adminMiddleware);
 router.get('/stats', adminController.getStats);
@@ -22,8 +24,14 @@ router.delete('/hotlines/:id', settingsController.deleteHotline);
 router.get('/settings', settingsController.getSystemSettings);
 router.put('/settings/:key', settingsController.updateSystemSetting);
 
-// Activity logs
+// Activity logs (existing)
 router.get('/activity', activityLogController.getActivityLogs);
+
+// System logs (login and device name)
+router.get('/system-logs', systemLogController.getSystemLogs);
+
+// Guide views (first-aid usage analytics)
+router.get('/guide-views', guideViewController.getGuideViews);
 
 // Notifications (admin side)
 router.get('/notifications', notificationController.getAdminNotifications);
@@ -32,5 +40,6 @@ router.delete('/notifications/:id', notificationController.deleteNotification);
 
 // Reports / Feedback (admin side)
 router.get('/reports', reportController.getAllReports);
+router.delete('/reports/:id', reportController.deleteReport);
 
 module.exports = router;

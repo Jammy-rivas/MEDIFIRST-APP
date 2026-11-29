@@ -1,22 +1,23 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, StatusBar, Platform, RefreshControl,
-  ActivityIndicator, TouchableOpacity
+  ActivityIndicator, TouchableOpacity, Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSelector, useDispatch } from 'react-redux';
+import { useDispatch } from 'react-redux';
 import { useNavigation } from '@react-navigation/native';
 import { getUserNotifications } from '../../api/adminApi';
 import {
   setUnread, clearUnread, loadSeenIds, computeUnread,
-  markAllSeen, markOneSeen, loadDismissedIds,
+  markAllSeen, markOneSeen, loadDismissedIds, markOneDismissed,
 } from '../../store/notifSlice';
 
+// Icons and labels are plain colored text, with no background.
 const TYPE_META = {
-  emergency: { icon: 'warning',            color: '#e74c3c', bg: '#fdecea', label: 'EMERGENCY' },
-  alert:     { icon: 'megaphone',          color: '#e67e22', bg: '#fef5ec', label: 'ADMIN ALERT' },
-  update:    { icon: 'refresh-circle',     color: '#2980b9', bg: '#eaf2fd', label: 'SYSTEM UPDATE' },
-  info:      { icon: 'information-circle', color: '#27ae60', bg: '#e8f8f5', label: 'INFO' },
+  emergency: { icon: 'warning', color: '#e74c3c', label: 'EMERGENCY' },
+  alert: { icon: 'megaphone', color: '#e67e22', label: 'ALERT' },
+  update: { icon: 'refresh-circle', color: '#2980b9', label: 'SYSTEM UPDATE' },
+  info: { icon: 'information-circle', color: '#27ae60', label: 'INFO' },
 };
 
 const FILTERS = ['All', 'Emergency', 'Alerts', 'Updates'];
@@ -24,7 +25,6 @@ const FILTERS = ['All', 'Emergency', 'Alerts', 'Updates'];
 export default function NotificationsScreen() {
   const dispatch = useDispatch();
   const navigation = useNavigation();
-  const { isGuest } = useSelector((state) => state.auth);
 
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -33,8 +33,7 @@ export default function NotificationsScreen() {
   const [seenIds, setSeenIds] = useState([]);
   const [dismissedIds, setDismissedIds] = useState([]);
 
-  // Fetches the broadcasts once. Called on open and on pull-to-refresh.
-  // It does not mark anything as read, so it never triggers another fetch.
+  // Fetches the broadcasts. Does not mark anything as read, so it never triggers another fetch.
   const load = useCallback(async () => {
     try {
       const d = await getUserNotifications();
@@ -62,14 +61,33 @@ export default function NotificationsScreen() {
     dispatch(setUnread(computeUnread(visible, next)));
   }, [dispatch, seenIds, items, dismissedIds]);
 
-  // Fetch once when the screen opens.
+  // Removes a notification from this user's view only.
+  const handleDeleteNotification = useCallback((id, title) => {
+    Alert.alert(
+      'Delete Notification',
+      `Remove "${title || 'this notification'}" from your view?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            await markOneDismissed(id);
+            const nextDismissed = [...new Set([...dismissedIds, id])];
+            setDismissedIds(nextDismissed);
+            const visible = items.filter((n) => !nextDismissed.includes(n._id));
+            dispatch(setUnread(computeUnread(visible, seenIds)));
+          },
+        },
+      ]
+    );
+  }, [dismissedIds, items, seenIds, dispatch]);
+
   useEffect(() => {
     load();
   }, [load]);
 
-  // After the first load finishes, mark the visible broadcasts as read.
-  // The short delay lets the NEW badges show briefly. This runs once per load,
-  // and it does not fetch anything.
+  // After the first load, mark the visible broadcasts as read after a short delay so NEW shows briefly.
   useEffect(() => {
     if (loading) return;
     const visible = items.filter((n) => !dismissedIds.includes(n._id));
@@ -82,12 +100,11 @@ export default function NotificationsScreen() {
     return () => clearTimeout(t);
   }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Shows only the broadcasts that match the selected filter tab.
   const filteredItems = useMemo(() => {
     const base = items.filter((n) => !dismissedIds.includes(n._id));
     if (activeFilter === 'Emergency') return base.filter((i) => i.type === 'emergency');
-    if (activeFilter === 'Alerts')    return base.filter((i) => i.type === 'alert');
-    if (activeFilter === 'Updates')   return base.filter((i) => i.type === 'update' || i.type === 'info');
+    if (activeFilter === 'Alerts') return base.filter((i) => i.type === 'alert');
+    if (activeFilter === 'Updates') return base.filter((i) => i.type === 'update' || i.type === 'info');
     return base;
   }, [items, activeFilter, dismissedIds]);
 
@@ -115,10 +132,19 @@ export default function NotificationsScreen() {
           />
         }
       >
-        <Header navigation={navigation} />
+        <View style={s.header}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+            <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginRight: 12 }} hitSlop={8}>
+              <Ionicons name="chevron-back" size={24} color="#fff" />
+            </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <Text style={s.welcomeTitle}>Notifications</Text>
+              <Text style={s.welcomeSub}>Receive Active Notification</Text>
+            </View>
+          </View>
+        </View>
 
         <View style={s.cardContainer}>
-          {/* Filter tabs */}
           <View style={s.filterContainer}>
             {FILTERS.map((cat) => {
               const isActive = activeFilter === cat;
@@ -150,7 +176,7 @@ export default function NotificationsScreen() {
               </Text>
               <Text style={s.emptySub}>
                 {activeFilter === 'All'
-                  ? 'Currently, There are no active notification. Any future notifications will be displayed in this section, so you can stay informed about important updates.'
+                  ? 'Currently, there are no active notifications. Any future notifications will be displayed in this section, so you can stay informed about important updates.'
                   : `No recent announcements found under the "${activeFilter}" category.`}
               </Text>
             </View>
@@ -165,10 +191,10 @@ export default function NotificationsScreen() {
                   onPress={() => isUnread && handleMarkRead(n._id)}
                   style={[
                     s.notifCard,
-                    isUnread && { borderLeftWidth: 4, borderLeftColor: m.color, backgroundColor: m.bg },
+                    isUnread && { borderLeftWidth: 4, borderLeftColor: m.color },
                   ]}
                 >
-                  <View style={[s.iconBox, { backgroundColor: m.bg }]}>
+                  <View style={s.iconBox}>
                     <Ionicons name={m.icon} size={22} color={m.color} />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -177,23 +203,23 @@ export default function NotificationsScreen() {
                         {isUnread && <View style={s.newDot} />}
                         <Text style={s.title} numberOfLines={1}>{n.title}</Text>
                       </View>
-                      <View style={[s.tag, { backgroundColor: m.bg }]}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                         <Text style={[s.tagTxt, { color: m.color }]}>{m.label}</Text>
+                        <TouchableOpacity
+                          onPress={() => handleDeleteNotification(n._id, n.title)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          style={{ padding: 2 }}
+                          accessibilityLabel="Delete notification"
+                        >
+                          <Ionicons name="trash-outline" size={17} color="#94a3b8" />
+                        </TouchableOpacity>
                       </View>
                     </View>
                     <Text style={s.msg}>{n.message}</Text>
                     <View style={s.cardBottomRow}>
-                      <View style={s.adminBadgeRow}>   
-                      </View>
                       <Text style={s.time}>{formatTime(n.createdAt)}</Text>
                     </View>
-                    {isUnread && (
-                      <View style={s.cardActions}>
-                        <View style={s.newBadge}>
-                          <Text style={s.newBadgeTxt}>NEW</Text>
-                        </View>
-                      </View>
-                    )}
+                    {isUnread && <Text style={s.newTxt}>NEW</Text>}
                   </View>
                 </TouchableOpacity>
               );
@@ -207,22 +233,8 @@ export default function NotificationsScreen() {
   );
 }
 
-const Header = ({ navigation }) => (
-  <View style={s.header}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-      <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginRight: 12 }} hitSlop={8}>
-        <Ionicons name="chevron-back" size={24} color="#fff" />
-      </TouchableOpacity>
-      <View style={{ flex: 1 }}>
-        <Text style={s.welcomeTitle}>Notifications</Text>
-        <Text style={s.welcomeSub}>Notification Appear Here</Text>
-      </View>
-    </View>
-  </View>
-);
-
 const s = StyleSheet.create({
-  root:   { flex: 1, backgroundColor: '#f5f6f8' },
+  root: { flex: 1, backgroundColor: '#f5f6f8' },
   scroll: { flexGrow: 1, backgroundColor: '#f5f6f8' },
 
   header: {
@@ -232,7 +244,7 @@ const s = StyleSheet.create({
     paddingBottom: 18,
   },
   welcomeTitle: { fontSize: 18, fontWeight: '800', color: '#fff', marginBottom: 2 },
-  welcomeSub:   { fontSize: 12, color: 'rgba(255,255,255,0.85)' },
+  welcomeSub: { fontSize: 12, color: 'rgba(255,255,255,0.85)' },
 
   filterContainer: {
     flexDirection: 'row',
@@ -250,7 +262,7 @@ const s = StyleSheet.create({
     shadowRadius: 2,
     elevation: 2,
   },
-  filterTabText:       { fontSize: 12, fontWeight: '600', color: '#64748b', textAlign: 'center' },
+  filterTabText: { fontSize: 12, fontWeight: '600', color: '#64748b', textAlign: 'center' },
   filterTabTextActive: { color: '#e74c3c', fontWeight: '800' },
 
   cardContainer: {
@@ -263,9 +275,6 @@ const s = StyleSheet.create({
     minHeight: 450,
   },
 
-  newBadge:    { backgroundColor: '#e74c3c', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  newBadgeTxt: { fontSize: 10, fontWeight: '800', color: '#fff', letterSpacing: 0.5 },
-
   notifCard: {
     flexDirection: 'row',
     backgroundColor: '#f8f9fa',
@@ -276,25 +285,24 @@ const s = StyleSheet.create({
     borderColor: '#edf2f7',
     overflow: 'hidden',
   },
-  newDot:         { width: 8, height: 8, borderRadius: 4, backgroundColor: '#e74c3c', marginRight: 6 },
-  iconBox:        { width: 40, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 10 },
-  cardTopRow:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 },
-  title:          { fontSize: 14, fontWeight: '800', color: '#1a1a2e', flex: 1 },
-  msg:            { fontSize: 13, color: '#4a5568', lineHeight: 18, marginBottom: 6 },
-  cardBottomRow:  { flexDirection: 'row', alignItems: 'center' },
-  adminBadgeRow:  { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  adminSenderTxt: { fontSize: 11, fontWeight: '700', color: '#e74c3c' },
-  dotSep:         { marginHorizontal: 6, color: '#ccc', fontSize: 12 },
-  time:           { fontSize: 11, color: '#a0aec0', fontWeight: '500' },
-  cardActions:    { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
-  tag:            { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 },
-  tagTxt:         { fontSize: 9, fontWeight: '800', letterSpacing: 0.3 },
+  newDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#e74c3c', marginRight: 6 },
+  iconBox: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center', marginRight: 10 },
+  cardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 },
+  title: { fontSize: 14, fontWeight: '800', color: '#1a1a2e', flex: 1 },
+  msg: { fontSize: 13, color: '#4a5568', lineHeight: 18, marginBottom: 6 },
+  cardBottomRow: { flexDirection: 'row', alignItems: 'center' },
+  time: { fontSize: 11, color: '#a0aec0', fontWeight: '500' },
+  newTxt: { fontSize: 11, fontWeight: '800', color: '#e74c3c', letterSpacing: 0.5, marginTop: 6 },
+  tagTxt: { fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
 
   centerLoader: { paddingVertical: 40, alignItems: 'center', gap: 10 },
-  loadingTxt:   { fontSize: 13, color: '#888', fontWeight: '500' },
+  loadingTxt: { fontSize: 13, color: '#888', fontWeight: '500' },
 
-  emptyBox:        { alignItems: 'center', paddingVertical: 36, paddingHorizontal: 20 },
-  emptyIconCircle: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#f0f4f8', justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
-  empty:           { textAlign: 'center', color: '#1a1a2e', fontSize: 15, fontWeight: '800' },
-  emptySub:        { textAlign: 'center', color: '#718096', marginTop: 4, fontSize: 12, lineHeight: 17 },
+  emptyBox: { alignItems: 'center', paddingVertical: 36, paddingHorizontal: 20 },
+  emptyIconCircle: {
+    width: 64, height: 64, borderRadius: 32, backgroundColor: '#f0f4f8',
+    justifyContent: 'center', alignItems: 'center', marginBottom: 12,
+  },
+  empty: { textAlign: 'center', color: '#1a1a2e', fontSize: 15, fontWeight: '800' },
+  emptySub: { textAlign: 'center', color: '#718096', marginTop: 4, fontSize: 12, lineHeight: 17 },
 });

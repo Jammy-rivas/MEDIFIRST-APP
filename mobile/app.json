@@ -13,7 +13,7 @@
 
     "icon": "../assets/logo2.png",
     "splash": {
-      "image": "./assets/logo2.png",
+      "image": "../assets/logo2.png",
       "resizeMode": "contain",
       "backgroundColor": "#f3f4f6"
     },

@@ -49,6 +49,11 @@ function GuidesStack() {
           headerTintColor: '#fff',
         }}
       />
+      <Stack.Screen
+        name="Sources"
+        component={SourcesScreen}
+        options={{ headerShown: false }}
+      />
     </Stack.Navigator>
   );
 }
@@ -72,6 +77,11 @@ function GuestGuidesStack() {
           headerStyle: { backgroundColor: '#e74c3c' },
           headerTintColor: '#fff',
         }}
+      />
+      <Stack.Screen
+        name="Sources"
+        component={SourcesScreen}
+        options={{ headerShown: false }}
       />
     </Stack.Navigator>
   );

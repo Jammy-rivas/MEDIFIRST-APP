@@ -22,8 +22,8 @@ exports.updateProfile = async (req, res) => {
 
 exports.updateMedicalProfile = async (req, res) => {
   try {
-    const { bloodType, allergies, medicalConditions, medications, weight, height } = req.body;
-    const user = await User.findByIdAndUpdate(req.userId, { medicalProfile: { bloodType, allergies: allergies || [], medicalConditions: medicalConditions || [], medications: medications || [], weight, height } }, { new: true });
+    const { bloodType, allergies, medicalConditions, emergencyNotes } = req.body;
+    const user = await User.findByIdAndUpdate(req.userId, { medicalProfile: { bloodType, allergies: allergies || [], medicalConditions: medicalConditions || [], emergencyNotes: emergencyNotes || '' } }, { new: true });
     res.json({ success: true, message: 'Medical profile updated successfully', medicalProfile: user.medicalProfile });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Server error' });
@@ -83,6 +83,25 @@ exports.deleteEmergencyContact = async (req, res) => {
     user.emergencyContacts = user.emergencyContacts.filter(c => c._id.toString() !== req.params.contactId);
     await user.save();
     res.json({ success: true, message: 'Contact deleted successfully', contacts: user.emergencyContacts });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
+exports.updateEmergencyContact = async (req, res) => {
+  try {
+    const { name, relationship, phoneNumber, email } = req.body;
+    const user = await User.findById(req.userId);
+    const contact = user.emergencyContacts.id(req.params.contactId);
+    if (!contact) {
+      return res.status(404).json({ success: false, message: 'Contact not found' });
+    }
+    if (name) contact.name = name;
+    if (relationship) contact.relationship = relationship;
+    if (phoneNumber) contact.phoneNumber = phoneNumber;
+    if (email !== undefined) contact.email = email;
+    await user.save();
+    res.json({ success: true, message: 'Contact updated successfully', contacts: user.emergencyContacts });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Server error' });
   }

@@ -15,7 +15,8 @@ import {
   Modal,
 } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
-import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { logout } from '../../store/authSlice';
 import {
   getAdminStats,
@@ -86,6 +87,12 @@ export default function AdminHomeScreen({ navigation }) {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadAll();
+    }, [loadAll])
+  );
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -158,6 +165,8 @@ export default function AdminHomeScreen({ navigation }) {
   const userCount = users.length || stats?.totalUsers || 0;
   const guideCount = guides.length || stats?.totalGuides || 0;
   const reportCount = reports.length;
+  const feedbackCount = reports.filter((r) => (r.type || '') === 'feedback').length;
+  const concernCount = reports.filter((r) => (r.type || '') !== 'feedback').length;
 
   return (
     <View style={s.root}>
@@ -224,7 +233,7 @@ export default function AdminHomeScreen({ navigation }) {
               <View style={[s.kpiCard, { borderLeftColor: '#8e44ad' }]}>
                 <Ionicons name="document-text" size={22} color="#8e44ad" />
                 <Text style={s.kpiNum}>{reportCount}</Text>
-                <Text style={s.kpiLbl}>Incident Reports</Text>
+                <Text style={s.kpiLbl}>Concern & Reports</Text>
               </View>
               <View style={[s.kpiCard, { borderLeftColor: '#2980b9' }]}>
                 <Ionicons name="pulse" size={22} color="#2980b9" />
@@ -247,14 +256,14 @@ export default function AdminHomeScreen({ navigation }) {
                 <Text style={s.quickSub}>Accounts & permissions</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={s.quickCard} onPress={() => navigation.navigate('AdminContent', { guides })} activeOpacity={0.8}>
-                <Ionicons name="book" size={22} color="#e67e22" />
-                <Text style={s.quickTitle}>Edit Guides</Text>
-                <Text style={s.quickSub}>First-aid data</Text>
+              <TouchableOpacity style={s.quickCard} onPress={() => navigation.navigate('SystemLogs')} activeOpacity={0.8}>
+                <Ionicons name="shield-checkmark" size={22} color="#0f172a" />
+                <Text style={s.quickTitle}>System Logs</Text>
+                <Text style={s.quickSub}>Audit & activity history</Text>
               </TouchableOpacity>
 
               <TouchableOpacity style={s.quickCard} onPress={() => navigation.navigate('AdminHospitals')} activeOpacity={0.8}>
-                <Ionicons name="medical" size={22} color="#27ae60" />
+                <Ionicons name="location" size={22} color="#27ae60" />
                 <Text style={s.quickTitle}>Hospitals</Text>
                 <Text style={s.quickSub}>Locator facilities</Text>
               </TouchableOpacity>
@@ -268,7 +277,7 @@ export default function AdminHomeScreen({ navigation }) {
             <View style={s.sectionHeaderRow}>
               <Text style={s.groupLabel}>EMERGENCY BROADCASTS</Text>
               <TouchableOpacity style={s.miniBtn} onPress={() => setShowNotif(true)} activeOpacity={0.8}>
-                <Ionicons name="add" size={14} color="#fff" />
+                <Ionicons name="add" size={14} color="#e74c3c" />
                 <Text style={s.miniBtnTxt}>New Alert</Text>
               </TouchableOpacity>
             </View>
@@ -314,6 +323,15 @@ export default function AdminHomeScreen({ navigation }) {
                 </View>
                 <Ionicons name="chevron-forward" size={16} color="#cbd5e1" />
               </TouchableOpacity>
+              <View style={s.divider} />
+             <TouchableOpacity style={s.menuRow} onPress={() => navigation.navigate('SystemLogs')} activeOpacity={0.8}>
+            <Ionicons name="shield-checkmark" size={20} color="#0f172a" style={s.menuIcon} />
+           <View style={{ flex: 1 }}>
+          <Text style={s.menuTitle}>System Logs</Text>
+           <Text style={s.menuSub}>Logins and device name</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color="#cbd5e1" />
+          </TouchableOpacity>
             </View>
           </>
         )}
@@ -333,10 +351,10 @@ export default function AdminHomeScreen({ navigation }) {
               </TouchableOpacity>
               <View style={s.divider} />
               <TouchableOpacity style={s.menuRow} onPress={() => navigation.navigate('AdminHospitals')} activeOpacity={0.8}>
-                <Ionicons name="medical" size={20} color="#27ae60" style={s.menuIcon} />
+                <Ionicons name="location" size={20} color="#27ae60" style={s.menuIcon} />
                 <View style={{ flex: 1 }}>
                   <Text style={s.menuTitle}>Hospital Locator Database</Text>
-                  <Text style={s.menuSub}>Curate hospitals and medical clinics</Text>
+                  <Text style={s.menuSub}>Manage Hospital Location</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={16} color="#cbd5e1" />
               </TouchableOpacity>
@@ -376,20 +394,15 @@ export default function AdminHomeScreen({ navigation }) {
                 <Ionicons name="chevron-forward" size={16} color="#cbd5e1" />
               </TouchableOpacity>
               <View style={s.divider} />
-              <TouchableOpacity style={s.menuRow} onPress={() => navigation.navigate('AdminReports', { reports })} activeOpacity={0.8}>
-                <Ionicons name="document-text" size={20} color="#2980b9" style={s.menuIcon} />
-                <View style={{ flex: 1 }}>
-                  <Text style={s.menuTitle}>Incident & Accident Reports</Text>
-                  <Text style={s.menuSub}>{reportCount} user-submitted reports</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color="#cbd5e1" />
-              </TouchableOpacity>
-              <View style={s.divider} />
               <TouchableOpacity style={s.menuRow} onPress={() => navigation.navigate('AdminConcerns', { reports })} activeOpacity={0.8}>
                 <Ionicons name="chatbox-ellipses" size={20} color="#f39c12" style={s.menuIcon} />
                 <View style={{ flex: 1 }}>
                   <Text style={s.menuTitle}>User Feedback & Concerns</Text>
-                  <Text style={s.menuSub}>App issues and inquiry replies</Text>
+                  <Text style={s.menuSub}>
+                    {reportCount === 0
+                      ? 'No feedback or concerns submitted yet'
+                      : `${reportCount} total (${feedbackCount} feedback, ${concernCount} ${concernCount === 1 ? 'concern' : 'concerns'})`}
+                  </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={16} color="#cbd5e1" />
               </TouchableOpacity>
@@ -437,7 +450,7 @@ export default function AdminHomeScreen({ navigation }) {
             <Text style={s.fieldLbl}>Title</Text>
             <TextInput
               style={s.input}
-              placeholder="e.g. Typhoon Warning — Cebu Region"
+              placeholder="e.g. Typhoon Warning, Earthquake"
               placeholderTextColor="#94a3b8"
               value={notifTitle}
               onChangeText={setNotifTitle}
@@ -519,10 +532,10 @@ const s = StyleSheet.create({
     marginTop: 14, marginBottom: 8,
   },
   miniBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#e74c3c',
-    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 7,
+    flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: 'transparent',
+    paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7,
   },
-  miniBtnTxt: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  miniBtnTxt: { color: '#e74c3c', fontSize: 12, fontWeight: '800' },
 
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
   kpiCard: {

@@ -2,27 +2,50 @@ import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   Alert, KeyboardAvoidingView, Platform, ActivityIndicator, ScrollView,
+  Linking,
 } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
+import * as Device from 'expo-device';
 import { login, clearError, setGuestMode } from '../../store/authSlice';
 
 export default function LoginScreen({ navigation }) {
   const [email, setEmail]               = useState('');
   const [password, setPassword]         = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const dispatch                        = useDispatch();
-  const { loading, error }              = useSelector((state) => state.auth);
+
+  const dispatch           = useDispatch();
+  const { loading, error } = useSelector((state) => state.auth);
+
+  // Device name only (for example "SM-A546E"). Sent with the login request
+  // so the System Logs screen can show which device signed in.
+  const deviceInfo = {
+    deviceName: Device.modelName || Device.deviceName || '',
+  };
 
   const handleLogin = async () => {
-    if (!email.trim() || !password) { 
-      Alert.alert('Required Fields', 'This field is required.'); 
-      return; 
+    if (!email.trim() || !password) {
+      Alert.alert('Required Fields', 'All fields are required.');
+      return;
     }
-    try { 
-      await dispatch(login({ email: email.trim(), password })).unwrap(); 
-    } catch (err) { 
-      Alert.alert('Login Failed', err.message || err || 'Invalid credentials.'); 
+    try {
+      await dispatch(
+        login({ email: email.trim(), password, device: deviceInfo })
+      ).unwrap();
+    } catch (err) {
+      const msg = err?.response?.data?.message || err?.message || err || 'Invalid credentials.';
+      Alert.alert('Login Failed', msg);
+    }
+  };
+
+  const openMailApp = async () => {
+    const gmailUrl = 'googlegmail://';
+    try {
+      const canOpen = await Linking.canOpenURL(gmailUrl);
+      if (canOpen) await Linking.openURL(gmailUrl);
+      else await Linking.openURL('mailto:');
+    } catch {
+      Linking.openURL('mailto:');
     }
   };
 
@@ -35,6 +58,8 @@ export default function LoginScreen({ navigation }) {
     dispatch(clearError());
     navigation.navigate('ForgotPassword');
   };
+
+  const isLoading = loading;
 
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -71,7 +96,6 @@ export default function LoginScreen({ navigation }) {
           <Text style={styles.cardTitle}>Sign In</Text>
           <Text style={styles.cardSub}>Enter your credentials to continue</Text>
 
-          {/* Error Banner */}
           {error && (
             <View style={styles.errorBox}>
               <Ionicons name="alert-circle" size={16} color="#e74c3c" />
@@ -125,12 +149,12 @@ export default function LoginScreen({ navigation }) {
 
           {/* Sign In Button */}
           <TouchableOpacity
-            style={[styles.primaryBtn, loading && { opacity: 0.7 }]}
+            style={[styles.primaryBtn, isLoading && { opacity: 0.7 }]}
             onPress={handleLogin}
-            disabled={loading}
+            disabled={isLoading}
             activeOpacity={0.85}
           >
-            {loading ? (
+            {isLoading ? (
               <ActivityIndicator color="#fff" size="small" />
             ) : (
               <>
@@ -147,6 +171,8 @@ export default function LoginScreen({ navigation }) {
               <Text style={styles.linkHighlight}>Register</Text>
             </TouchableOpacity>
           </View>
+
+          <View style={{ flex: 1, minHeight: 24, backgroundColor: '#fff' }} />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -175,12 +201,6 @@ const styles = StyleSheet.create({
   welcomeTitle:    { fontSize: 18, fontWeight: '900', color: '#fff', marginBottom: 2, letterSpacing: 0.2 },
   welcomeSub:      { fontSize: 12, color: 'rgba(255,255,255,0.85)' },
 
-  pillsRow:    { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
-  pill:        { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  pillText:    { fontSize: 10, fontWeight: '800', color: '#fff' },
-  pillDivider: { width: 1, height: 20, backgroundColor: 'rgba(255,255,255,0.25)' },
-  
-
   card: {
     backgroundColor: '#fff',
     borderTopLeftRadius: 28,
@@ -192,7 +212,7 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 22, fontWeight: '900', color: '#0f172a', marginBottom: 4, letterSpacing: 0.2 },
   cardSub:   { fontSize: 13, color: '#aaa', marginBottom: 20 },
 
-  errorBox:  { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fdecea', padding: 12, borderRadius: 10, marginBottom: 16 },
+  errorBox:  { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fdecea', padding: 12, borderRadius: 10, marginBottom: 16, borderLeftWidth: 4, borderLeftColor: '#e74c3c' },
   errorText: { color: '#c0392b', fontSize: 13, flex: 1 },
 
   inputLabel: { fontSize: 13, fontWeight: '900', color: '#0f172a', marginBottom: 6, marginLeft: 2, letterSpacing: 0.2 },
@@ -207,7 +227,7 @@ const styles = StyleSheet.create({
   primaryBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     backgroundColor: '#e74c3c', paddingVertical: 16,
-    borderRadius: 12, marginBottom: 20,
+    borderRadius: 12, marginBottom: 12,
     shadowColor: '#e74c3c', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 5,
   },
   primaryBtnText: { color: '#fff', fontSize: 16, fontWeight: '800' },

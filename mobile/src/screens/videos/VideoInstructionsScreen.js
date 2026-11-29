@@ -19,17 +19,16 @@ const PAGE_BG = '#f4f6f8';
 const CONTROLS_HIDE_MS = 3000;
 
 const VIDEOS = [
-  { id: 1,  title: 'CPR Basics for Adults',        category: 'cpr',        duration: '3:45', videoUrl: require('../../../assets/videos/Adult.mp4'),     description: 'Learn the essential steps of performing CPR on adults in emergency situations.' },
+  { id: 1,  title: 'CPR Basics for Adults',         category: 'cpr',        duration: '3:45', videoUrl: require('../../../assets/videos/Adult.mp4'),     description: 'Learn the essential steps of performing CPR on adults in emergency situations.' },
   { id: 2,  title: 'CPR for Children',              category: 'cpr',        duration: '4:10', videoUrl: require('../../../assets/videos/chil.mp4'),      description: 'Step-by-step guide to performing CPR on children and infants safely and effectively.' },
   { id: 3,  title: 'CPR for Baby',                  category: 'cpr',        duration: '2:41', videoUrl: require('../../../assets/videos/baby.mp4'),      description: 'Step-by-step demonstration of the Heimlich maneuver to help someone who is choking.' },
   { id: 4,  title: 'Heimlich Maneuver for Choking', category: 'choking',    duration: '2:41', videoUrl: require('../../../assets/videos/choking.mp4'),   description: 'Step-by-step demonstration of the Heimlich maneuver to help someone who is choking.' },
   { id: 5,  title: 'Treating Burns Properly',       category: 'burns',      duration: '1:30', videoUrl: require('../../../assets/videos/burns.mp4'),     description: 'Learn how to properly treat first, second, and third-degree burns.' },
   { id: 6,  title: 'Controlling Severe Bleeding',   category: 'bleeding',   duration: '4:27', videoUrl: require('../../../assets/videos/bleeding.mp4'),  description: 'Techniques for applying pressure and controlling severe bleeding in emergency situations.' },
-  { id: 7,  title: 'Fracture Immobilization',      category: 'fractures',  duration: '2:52', videoUrl: require('../../../assets/videos/fractures.mp4'), description: 'How to properly immobilize a fractured bone using splints and available materials.' },
+  { id: 7,  title: 'Fracture Immobilization',       category: 'fractures',  duration: '2:52', videoUrl: require('../../../assets/videos/fractures.mp4'), description: 'How to properly immobilize a fractured bone using splints and available materials.' },
   { id: 8,  title: 'Seizure Guidelines',            category: 'seizures',   duration: '2:35', videoUrl: require('../../../assets/videos/seizures.mp4'),  description: 'Learn how to safely assist someone experiencing a seizure.' },
   { id: 9,  title: 'Stroke Recognition',            category: 'stroke',     duration: '3:15', videoUrl: require('../../../assets/videos/stroke.mp4'),    description: 'Recognize the signs of a stroke and learn how to respond quickly.' },
-  { id: 10, title: 'Poisoning Response',            category: 'poisoning',  duration: '2:20', videoUrl: require('../../../assets/videos/poison.mp4'),    description: 'Steps to take if you suspect someone has been poisoned.' },
-  { id: 11, title: 'Heat Stroke Response',          category: 'heatstroke', duration: '3:05', videoUrl: require('../../../assets/videos/heatstroke.mp4'),description: 'Learn how to respond to heat stroke and prevent it from worsening.' },
+  
 ];
 
 const formatTime = (sec) => {
@@ -354,15 +353,15 @@ export default function VideoInstructionsScreen({ route, navigation }) {
           <Text style={styles.sectionSub}>Tap any video to start watching</Text>
         </View>
 
-        <View style={styles.card}>
-          {VIDEOS.map((video, index) => (
-            <React.Fragment key={video.id}>
-              {index > 0 && <View style={styles.divider} />}
-              <TouchableOpacity
-                style={styles.row}
-                onPress={() => setSelectedVideo(video)}
-                activeOpacity={0.75}
-              >
+        <View style={{ gap: 12, paddingHorizontal: 16 }}>
+          {VIDEOS.map((video) => (
+            <TouchableOpacity
+              key={video.id}
+              style={[styles.card, { marginHorizontal: 0, padding: 16 }]}
+              onPress={() => setSelectedVideo(video)}
+              activeOpacity={0.75}
+            >
+              <View style={styles.row}>
                 <View style={styles.videoIconContainer}>
                   <Ionicons name="play-circle" size={22} color="#0f172a" />
                 </View>
@@ -375,8 +374,8 @@ export default function VideoInstructionsScreen({ route, navigation }) {
                   </View>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color="#cbd5e1" />
-              </TouchableOpacity>
-            </React.Fragment>
+              </View>
+            </TouchableOpacity>
           ))}
         </View>
 

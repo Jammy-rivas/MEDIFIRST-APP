@@ -44,6 +44,7 @@ export function ProfileProvider({ children }) {
   const [bloodType, setBloodType]       = useState('Unknown');
   const [allergies, setAllergies]       = useState('');
   const [conditions, setConditions]     = useState('');
+  const [emergencyNotes, setEmergencyNotes] = useState('');
   const [saving, setSaving]             = useState(false);
   const [callHistory, setCallHistory]   = useState([]);
   const [profileImage, setProfileImage] = useState(null);
@@ -52,14 +53,7 @@ export function ProfileProvider({ children }) {
   const [showAbout, setShowAbout]       = useState(false);
   const [showEdit, setShowEdit]         = useState(false);
 
-  const [isDownloaded,     setIsDownloaded]     = useState(false);
-  const [downloading,      setDownloading]      = useState(false);
-  const [downloadProgress, setDownloadProgress] = useState(0);
-  const [promptVisible,    setPromptVisible]    = useState(false);
-  const PROFILE_PROMPT_KEY = 'medifirst_profile_prompt_dismissed';
-
-  const GUIDES_DOWNLOAD_KEY = 'medifirst_guides_downloaded';
-  const TOTAL_GUIDES        = 9;
+  
 
   // Call history now lives on the backend (/api/call-logs); only the photo stays local.
   const PHOTO_KEY = `medifirst_profile_image_${userId}`;
@@ -75,6 +69,7 @@ export function ProfileProvider({ children }) {
       setBloodType(res.data.user.medicalProfile?.bloodType || 'Unknown');
       setAllergies((res.data.user.medicalProfile?.allergies || []).join(', '));
       setConditions((res.data.user.medicalProfile?.medicalConditions || []).join(', '));
+      setEmergencyNotes(res.data.user.medicalProfile?.emergencyNotes || '');
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
   };
@@ -91,64 +86,8 @@ export function ProfileProvider({ children }) {
     try { const s = await AsyncStorage.getItem(PHOTO_KEY); if (s) setProfileImage(s); } catch (_) {}
   };
 
-  useEffect(() => { fetchProfile(); loadPhoto(); checkDownloaded(); }, []);
+  useEffect(() => { fetchProfile(); loadPhoto(); }, []);
   useFocusEffect(useCallback(() => { loadCalls(); }, [userId, isGuest]));
-
-  const checkDownloaded = async () => {
-    try {
-      const [v, dismissed] = await Promise.all([
-        AsyncStorage.getItem(GUIDES_DOWNLOAD_KEY),
-        AsyncStorage.getItem(PROFILE_PROMPT_KEY),
-      ]);
-      if (v === 'true') setIsDownloaded(true);
-      if (v !== 'true' && dismissed !== 'true') {
-        setTimeout(() => setPromptVisible(true), 800);
-      }
-    } catch (_) {}
-  };
-
-  const handleDownload = async (fromPrompt = false) => {
-    if (downloading) return;
-    if (fromPrompt) setPromptVisible(false);
-    if (isDownloaded) {
-      Alert.alert('Already Downloaded', `All ${TOTAL_GUIDES} guides are saved on your device and work without internet.`, [
-        { text: 'Remove Download', style: 'destructive', onPress: confirmRemove },
-        { text: 'OK', style: 'cancel' },
-      ]);
-      return;
-    }
-    setDownloading(true);
-    setDownloadProgress(0);
-    try {
-      for (let i = 1; i <= TOTAL_GUIDES; i++) {
-        await new Promise(r => setTimeout(r, 200));
-        setDownloadProgress(i);
-      }
-      await AsyncStorage.setItem(GUIDES_DOWNLOAD_KEY, 'true');
-      await AsyncStorage.setItem(PROFILE_PROMPT_KEY, 'true');
-      setIsDownloaded(true);
-      Alert.alert('All Guides Saved!', `${TOTAL_GUIDES} first-aid guides are now on your device. They will load instantly even without internet or an account.`);
-    } catch (_) {
-      Alert.alert('Error', 'Could not save guides. Please try again.');
-    } finally {
-      setDownloading(false);
-      setDownloadProgress(0);
-    }
-  };
-
-  const confirmRemove = async () => {
-    try {
-      await AsyncStorage.removeItem(GUIDES_DOWNLOAD_KEY);
-      setIsDownloaded(false);
-    } catch (_) {}
-  };
-
-  const dismissPrompt = async () => {
-    setPromptVisible(false);
-    try {
-      await AsyncStorage.setItem(PROFILE_PROMPT_KEY, 'true');
-    } catch (_) {}
-  };
 
   const showPhotoOptions = () => Alert.alert('Select Photo', 'Choose source', [
     { text: 'Take Photo', onPress: openCamera },
@@ -208,6 +147,7 @@ export function ProfileProvider({ children }) {
         bloodType,
         allergies:         allergies.split(',').map(a => a.trim()).filter(Boolean),
         medicalConditions: conditions.split(',').map(c => c.trim()).filter(Boolean),
+        emergencyNotes,
       });
       await fetchProfile(); setEditing(false);
     } catch { Alert.alert('Error', 'Failed to update profile.'); }
@@ -223,11 +163,10 @@ export function ProfileProvider({ children }) {
 
   const value = {
     user, isGuest, profile, loading, editing, setEditing,
-    bloodType, setBloodType, allergies, setAllergies, conditions, setConditions,
+    bloodType, setBloodType, allergies, setAllergies, conditions, setConditions, emergencyNotes, setEmergencyNotes,
     saving, callHistory, profileImage, pickPhoto, logCall, clearCalls,
     saveMedical, handleLogout, fmtDate, fetchProfile,
     setShowPrivacy, setShowFeedback, setShowAbout, setShowEdit,
-    isDownloaded, downloading, downloadProgress, promptVisible, handleDownload, dismissPrompt,
   };
 
   return <ProfileCtx.Provider value={value}>{children}</ProfileCtx.Provider>;

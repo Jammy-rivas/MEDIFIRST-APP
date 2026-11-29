@@ -1,5 +1,6 @@
 const Notification = require('../models/Notification');
 const { recordActivity } = require('./activityLogController');
+const { logSystemEvent } = require('../utils/systemLogger');
 
 // GET /api/user/notifications  → current user's notifications (+ active broadcasts)
 exports.getMyNotifications = async (req, res) => {
@@ -40,7 +41,7 @@ exports.getPublicNotifications = async (req, res) => {
       .maxTimeMS(8000);
     res.json({ success: true, count: list.length, notifications: list });
   } catch (e) {
-    // Never break the guest UI — an empty list beats a 500 on a slow/offline DB
+    // Never break the guest UI: an empty list is better than a 500 on a slow or offline DB
     console.error('getPublicNotifications error:', e.message);
     res.json({ success: true, count: 0, notifications: [] });
   }
@@ -53,10 +54,32 @@ exports.createNotification = async (req, res) => {
     if (!title || !message) {
       return res.status(400).json({ success: false, message: 'Title and message are required.' });
     }
+
     const notif = await Notification.create({
-      title, message, type: type || 'info', recipient: recipient || null, createdBy: req.userId,
+      title,
+      message,
+      type: type || 'info',
+      recipient: recipient || null,
+      createdBy: req.userId,
     });
-    await recordActivity({ action: 'notification_sent', category: 'emergency', description: `Alert "${title}"`, user: req.userId, req });
+
+    await recordActivity({
+      action: 'notification_sent',
+      category: 'emergency',
+      description: `Alert "${title}"`,
+      user: req.userId,
+      req,
+    });
+
+    // Broadcast log (shows under System Logs → Broadcast)
+    await logSystemEvent(req, {
+      type: 'broadcast',
+      action: 'notification_sent',
+      description: `Broadcast "${notif.title}" sent (${notif.type})`,
+      actor: { userId: req.userId, role: 'admin' },
+      target: { model: 'Notification', id: String(notif._id) },
+    });
+
     res.status(201).json({ success: true, message: 'Notification created.', notification: notif });
   } catch (e) {
     res.status(500).json({ success: false, message: 'Server error', error: e.message });

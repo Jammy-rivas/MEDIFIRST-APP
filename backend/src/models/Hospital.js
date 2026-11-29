@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const hospitalSchema = new mongoose.Schema({
   name:        { type: String, required: true, trim: true },
-  type:        { type: String, enum: ['hospital','clinic','emergency','pharmacy','trauma_center'], default: 'hospital' },
+  type:        { type: String, enum: ['hospital'], default: 'hospital' },
   address:     { type: String, trim: true },
   city:        { type: String, trim: true },
   phone:       { type: String, trim: true },

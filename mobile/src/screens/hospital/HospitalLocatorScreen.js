@@ -6,8 +6,12 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useSelector } from 'react-redux';
+import { useNavigation } from '@react-navigation/native';
 import api from '../../api/axiosConfig';
 import useCallLogger from '../../utils/useCallLogger';
+import { reportEvent } from '../../utils/activityReporter';
+
+
 
 const SEARCH_RADIUS = 5000;
 const GPS_TIMEOUT_MS = 8000;
@@ -132,19 +136,34 @@ function CallAction({ phone, name, onCall }) {
     : <ActionButton label="Find number" icon="search-outline" onPress={() => openMapsSearch(name)} />;
 }
 
-function InfoLine({ text, muted }) {
+// One line of text with a small icon on the left (address or phone number).
+function InfoLine({ text, icon }) {
   const safeText = text || '';
-  const isPhone = safeText && (safeText.includes('+') || safeText.includes('-') || /\d{7}/.test(safeText)) && !safeText.toLowerCase().includes('street') && !safeText.toLowerCase().includes('avenue') && !safeText.toLowerCase().includes('rd') && !safeText.toLowerCase().includes('brgy');
-  
+  const isPhone =
+    safeText &&
+    (safeText.includes('+') || safeText.includes('-') || /\d{7}/.test(safeText)) &&
+    !safeText.toLowerCase().includes('street') &&
+    !safeText.toLowerCase().includes('avenue') &&
+    !safeText.toLowerCase().includes('rd') &&
+    !safeText.toLowerCase().includes('brgy');
+
+  const iconEl = icon ? <Ionicons name={icon} size={13} color={C.gray} style={styles.infoIcon} /> : null;
+
   if (isPhone) {
-    const numbers = safeText.split(/[,/;\\n]|(\s+or\s+)/i).map(n => (n || '').trim()).filter(n => n.length > 3 && /\d/.test(n));
+    const numbers = safeText
+      .split(/[,/;\n]|(\s+or\s+)/i)
+      .map((n) => (n || '').trim())
+      .filter((n) => n.length > 3 && /\d/.test(n));
     if (numbers.length > 0) {
       return (
         <View style={{ marginTop: 3 }}>
           {numbers.map((num, idx) => (
-            <Text key={idx} style={[styles.infoText, { color: C.text, fontWeight: '500' }]} numberOfLines={1}>
-              {num}
-            </Text>
+            <View key={idx} style={styles.infoLine}>
+              {iconEl}
+              <Text style={[styles.infoText, { color: C.text, fontWeight: '500' }]} numberOfLines={1}>
+                {num}
+              </Text>
+            </View>
           ))}
         </View>
       );
@@ -153,7 +172,8 @@ function InfoLine({ text, muted }) {
 
   return (
     <View style={styles.infoLine}>
-      <Text style={[styles.infoText, muted && { color: C.muted, fontStyle: 'italic' }]} numberOfLines={2}>{safeText}</Text>
+      {iconEl}
+      <Text style={styles.infoText} numberOfLines={2}>{safeText}</Text>
     </View>
   );
 }
@@ -161,6 +181,7 @@ function InfoLine({ text, muted }) {
 // ── Screen ───────────────────────────────────────────────────────────────────
 
 export default function HospitalLocatorScreen() {
+  const navigation = useNavigation();
   const { isGuest } = useSelector((state) => state.auth);
   // Dials the number, then asks "Did you make this call?" and saves to Call History on Yes.
   const dialAndLog = useCallLogger({ canLog: !isGuest, source: 'hospital' });
@@ -195,7 +216,6 @@ export default function HospitalLocatorScreen() {
       .filter((n) => n.length > 3 && /\d/.test(n));
 
     if (numbers.length > 1) {
-      // Open a bottom sheet modal to choose number
       setCallChoiceModal({ name, numbers });
       return;
     }
@@ -253,10 +273,14 @@ export default function HospitalLocatorScreen() {
       });
 
       const withDistance = (r.data.hospitals || [])
-        .map((h) => ({ ...h, distanceMeters: getDistanceMeters(coords.latitude, coords.longitude, h.lat, h.lng) }))
+        .map((h) => ({
+          ...h,
+          distanceMeters: getDistanceMeters(coords.latitude, coords.longitude, h.lat, h.lng),
+        }))
         .filter((h) => h.distanceMeters <= SEARCH_RADIUS);
 
       setNearby(withDistance);
+      reportEvent('hospital_searched');
     } catch (err) {
       setNearby([]);
       setNearbyError(
@@ -288,16 +312,19 @@ export default function HospitalLocatorScreen() {
   // Admin hospitals, in the same shape as nearby results. Distance appears when the admin saved coordinates.
   const verifiedItems = useMemo(
     () =>
-      curated.map((h) => {
-        const lat = Number(h.latitude);
-        const lng = Number(h.longitude);
+      curated
+        .filter((h) => h.isActive !== false) // only listed facilities (isActive) appear
+        .map((h) => {
+        // The Hospital model stores location.coordinates as [longitude, latitude].
+        // Also accepts latitude/longitude in case the API sends them separately.
+        const lat = Number(h.latitude ?? h.location?.coordinates?.[1]);
+        const lng = Number(h.longitude ?? h.location?.coordinates?.[0]);
         const ok = hasValidCoords(lat, lng);
         return {
           id: `v_${h._id}`,
           name: h.name,
-          address: h.address || h.city || 'Cebu',
+          address: h.address || 'No address listed',
           phone: h.phone || null,
-          emergencyRoom: !!h.emergencyRoom,
           isVerified: true,
           lat: ok ? lat : null,
           lng: ok ? lng : null,
@@ -320,21 +347,38 @@ export default function HospitalLocatorScreen() {
     (h.name || '').toLowerCase().includes(q) ||
     (h.address || '').toLowerCase().includes(q);
 
-  // Sorted by distance (nearest to longest), then name as fallback.
+  const allItems = useMemo(() => [...verifiedItems, ...nearbyItems], [verifiedItems, nearbyItems]);
+
+  // The list shows only hospitals within 5 km of the user (Hospital Directory module, item 1).
+  // Nearby results are already limited to 5 km. Admin-listed hospitals are checked by their coordinates.
+  // If the user's location is not available yet, the listed hospitals are shown instead.
+  const browseItems = useMemo(
+    () =>
+      allItems.filter(
+        (h) =>
+          !h.isVerified ||
+          !location ||
+          (h.distanceMeters != null && h.distanceMeters <= SEARCH_RADIUS)
+      ),
+    [allItems, location]
+  );
+
+  // Sorted by distance (nearest first), then by name.
+  // When the user types in the search box, all listed hospitals are searched (data dictionary: "can search the listed hospitals").
   const visibleItems = useMemo(
     () =>
-      [...verifiedItems, ...nearbyItems]
-        .filter(matches)
+      (q ? allItems.filter(matches) : browseItems)
+        .slice()
         .sort((a, b) => {
           const distA = a.distanceMeters ?? 999999;
           const distB = b.distanceMeters ?? 999999;
           if (distA !== distB) return distA - distB;
           return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
         }),
-    [verifiedItems, nearbyItems, q]
+    [allItems, browseItems, q]
   );
 
-  const hasAnyItem = verifiedItems.length + nearbyItems.length > 0;
+  const hasAnyItem = browseItems.length > 0;
   const noSearchResults = !!q && visibleItems.length === 0 && !nearbyLoading;
 
   const openAllOnMap = () => {
@@ -343,9 +387,15 @@ export default function HospitalLocatorScreen() {
     Linking.openURL(`https://www.google.com/maps/search/hospitals/@${latitude},${longitude},15z/data=!3m1!4b1`);
   };
 
+  // Tapping the card opens the full hospital details (name, address, phone, GPS location).
   const renderItem = (item) => (
-    <View key={item.id} style={styles.card}>
-      <TouchableOpacity style={styles.cardTop} onPress={() => setDetailItem(item)} activeOpacity={0.7}>
+    <TouchableOpacity
+      key={item.id}
+      style={styles.card}
+      onPress={() => setDetailItem(item)}
+      activeOpacity={0.85}
+    >
+      <View style={styles.cardTop}>
         <View style={styles.iconCircle}>
           <MaterialCommunityIcons name="hospital-marker" size={20} color={C.gray} />
         </View>
@@ -360,25 +410,24 @@ export default function HospitalLocatorScreen() {
                 <Text style={styles.tagPillText}>MediFirst</Text>
               </View>
             )}
-            {item.emergencyRoom && (
-              <View style={styles.tagPill}>
-                <Text style={styles.tagPillText}>Emergency room</Text>
-              </View>
-            )}
           </View>
-          <InfoLine text={item.address} />
-          <InfoLine text={item.phone || 'No number listed'} />
+          <InfoLine icon="location-outline" text={item.address} />
+          <InfoLine icon="call-outline" text={item.phone || 'No number listed'} />
         </View>
-      </TouchableOpacity>
+        <Ionicons name="chevron-forward" size={18} color={C.muted} style={{ alignSelf: 'center' }} />
+      </View>
       <View style={styles.cardActions}>
         <CallAction phone={item.phone} name={item.name} onCall={callHospital} />
         <ActionButton
           label="Directions"
           icon="navigate-outline"
-          onPress={() => getDirections(item.lat, item.lng, item.name)}
+          onPress={() => {
+            reportEvent('hospital_directions_opened');
+            getDirections(item.lat, item.lng, item.name);
+          }}
         />
       </View>
-    </View>
+    </TouchableOpacity>
   );
 
   return (
@@ -387,99 +436,105 @@ export default function HospitalLocatorScreen() {
       <SafeAreaView style={styles.header}>
         {Platform.OS === 'android' && <View style={{ height: StatusBar.currentHeight || 0 }} />}
         <View style={styles.headerInner}>
-          <View>
+          {isGuest && (
+            <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginRight: 12 }} hitSlop={8}>
+              <Ionicons name="chevron-back" size={24} color="#fff" />
+            </TouchableOpacity>
+          )}
+          <View style={{ flex: 1 }}>
             <Text style={styles.headerTitle}>Hospital Locator</Text>
             <Text style={styles.headerSub}>Find emergency care near you</Text>
           </View>
-
         </View>
       </SafeAreaView>
 
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
-      {/* Map shortcut */}
-      <TouchableOpacity style={styles.mapRow} onPress={openAllOnMap} activeOpacity={0.8} disabled={!location}>
-        <Ionicons name="map-outline" size={18} color={C.gray} />
-        <Text style={styles.mapRowText}>View all hospitals on Google Maps</Text>
-        <Ionicons name="chevron-forward" size={16} color={C.muted} />
-      </TouchableOpacity>
+        {/* Map shortcut */}
+        <TouchableOpacity style={styles.mapRow} onPress={openAllOnMap} activeOpacity={0.8} disabled={!location}>
+          <Ionicons name="map-outline" size={18} color={C.gray} />
+          <Text style={styles.mapRowText}>View all hospitals on Google Maps</Text>
+          <Ionicons name="chevron-forward" size={16} color={C.muted} />
+        </TouchableOpacity>
 
-      {/* One list header with search inside the same bordered card */}
-      <View style={styles.sectionCard}>
-        <View style={styles.sectionHeadRow}>
-          <View>
-            <Text style={styles.sectionTitle}>
-              {nearbyLoading && !hasAnyItem ? 'Nearby Hospitals (within 5 km)' : `Nearby Hospitals (within 5 km) · ${visibleItems.length}`}
-            </Text>
-            <Text style={styles.sectionSub}>Sorted by distance · within 5 km</Text>
+        {/* List header with search inside the same bordered card */}
+        <View style={styles.sectionCard}>
+          <View style={styles.sectionHeadRow}>
+            <View>
+              <Text style={styles.sectionTitle}>
+                {nearbyLoading && !hasAnyItem
+                  ? 'Nearby Hospitals (within 5 km)'
+                  : `Nearby Hospitals (within 5 km) · ${visibleItems.length}`}
+              </Text>
+              <Text style={styles.sectionSub}>Sorted by distance · tap a hospital to view details</Text>
+            </View>
+            <TouchableOpacity onPress={refreshAll} disabled={nearbyLoading} hitSlop={8}>
+              <Ionicons name="refresh" size={18} color={nearbyLoading ? C.muted : C.gray} />
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity onPress={refreshAll} disabled={nearbyLoading} hitSlop={8}>
-            <Ionicons name="refresh" size={18} color={nearbyLoading ? C.muted : C.gray} />
-          </TouchableOpacity>
+
+          {hasAnyItem && (
+            <View style={styles.searchInside}>
+              <Ionicons name="search" size={16} color={C.muted} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search by name or address"
+                placeholderTextColor={C.text}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                clearButtonMode="while-editing"
+              />
+              {searchQuery.length > 0 && Platform.OS !== 'ios' && (
+                <TouchableOpacity onPress={() => setSearchQuery('')}>
+                  <Ionicons name="close-circle" size={16} color={C.muted} />
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
         </View>
 
-        {hasAnyItem && (
-          <View style={styles.searchInside}>
-            <Ionicons name="search" size={16} color={C.muted} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search by name or city"
-              placeholderTextColor={C.text}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              clearButtonMode="while-editing"
-            />
-            {searchQuery.length > 0 && Platform.OS !== 'ios' && (
-              <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <Ionicons name="close-circle" size={16} color={C.muted} />
-              </TouchableOpacity>
-            )}
+        {nearbyLoading && (
+          <View style={styles.loaderRow}>
+            <ActivityIndicator color={C.gray} />
+            <Text style={styles.loaderText}>{nearbyMsg}</Text>
           </View>
         )}
-      </View>
 
-      {nearbyLoading && (
-        <View style={styles.loaderRow}>
-          <ActivityIndicator color={C.gray} />
-          <Text style={styles.loaderText}>{nearbyMsg}</Text>
-        </View>
-      )}
+        {!nearbyLoading && nearbyError && (
+          <View style={styles.emptyCard}>
+            <Ionicons name="alert-circle-outline" size={26} color={C.danger} />
+            <Text style={styles.emptyTitle}>Nearby search unavailable</Text>
+            <Text style={styles.emptySub}>{nearbyError}</Text>
+            <TouchableOpacity style={styles.retryBtn} onPress={loadNearby}>
+              <Text style={styles.retryText}>Try again</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
-      {!nearbyLoading && nearbyError && (
-        <View style={styles.emptyCard}>
-          <Ionicons name="alert-circle-outline" size={26} color={C.danger} />
-          <Text style={styles.emptyTitle}>Nearby search unavailable</Text>
-          <Text style={styles.emptySub}>{nearbyError}</Text>
-          <TouchableOpacity style={styles.retryBtn} onPress={loadNearby}>
-            <Text style={styles.retryText}>Try again</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+        {visibleItems.map(renderItem)}
 
-      {visibleItems.map(renderItem)}
+        {!nearbyLoading && !hasAnyItem && !nearbyError && (
+          <View style={styles.emptyCard}>
+            <Ionicons name="business-outline" size={26} color={C.muted} />
+            <Text style={styles.emptyTitle}>No hospitals within 5 km</Text>
+            <Text style={styles.emptySub}>Tap refresh, or check that GPS is on.</Text>
+          </View>
+        )}
 
-      {!nearbyLoading && !hasAnyItem && !nearbyError && (
-        <View style={styles.emptyCard}>
-          <Ionicons name="business-outline" size={26} color={C.muted} />
-          <Text style={styles.emptyTitle}>No hospitals within 5 km</Text>
-          <Text style={styles.emptySub}>Tap refresh, or check that GPS is on.</Text>
-        </View>
-      )}
+        {!nearbyLoading && noSearchResults && (
+          <View style={styles.emptyCard}>
+            <Ionicons name="search-outline" size={26} color={C.muted} />
+            <Text style={styles.emptyTitle}>No match for "{searchQuery}"</Text>
+            <TouchableOpacity style={styles.retryBtn} onPress={() => setSearchQuery('')}>
+              <Text style={styles.retryText}>Clear search</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
-      {!nearbyLoading && noSearchResults && (
-        <View style={styles.emptyCard}>
-          <Ionicons name="search-outline" size={26} color={C.muted} />
-          <Text style={styles.emptyTitle}>No match for "{searchQuery}"</Text>
-          <TouchableOpacity style={styles.retryBtn} onPress={() => setSearchQuery('')}>
-            <Text style={styles.retryText}>Clear search</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {hasAnyItem && (
-        <Text style={styles.footnote}>
-          Nearby results come from OpenStreetMap, so numbers may be missing. In a life-threatening emergency, call 911.
-        </Text>
-      )}
+        {hasAnyItem && (
+          <Text style={styles.footnote}>
+            Nearby results come from OpenStreetMap, so numbers may be missing. In a life-threatening emergency, call 911.
+          </Text>
+        )}
       </ScrollView>
 
       <DetailModal
@@ -488,27 +543,40 @@ export default function HospitalLocatorScreen() {
         onCall={callHospital}
       />
 
-      {/* Call Choice Modal for Multiple Numbers */}
+      {/* Call choice modal for multiple numbers */}
       <Modal visible={!!callChoiceModal} transparent animationType="slide" onRequestClose={() => setCallChoiceModal(null)}>
         <View style={styles.overlay}>
           <View style={styles.sheet}>
             <View style={styles.grabber} />
-            <Text style={{ fontSize: 18, fontWeight: '800', color: C.text, marginBottom: 4 }}>Call {callChoiceModal?.name}</Text>
-            <Text style={{ fontSize: 14, color: C.text, marginBottom: 16, fontWeight: '500', lineHeight: 20 }}>Multiple numbers available. Choose one to call:</Text>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: C.text, marginBottom: 4 }}>
+              Call {callChoiceModal?.name}
+            </Text>
+            <Text style={{ fontSize: 14, color: C.text, marginBottom: 16, fontWeight: '500', lineHeight: 20 }}>
+              Multiple numbers available. Choose one to call:
+            </Text>
 
             <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
               {callChoiceModal?.numbers?.map((num, idx) => (
-                <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, paddingHorizontal: 12, marginBottom: 8, borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, backgroundColor: '#f8fafc' }}>
+                <View
+                  key={idx}
+                  style={{
+                    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+                    paddingVertical: 12, paddingHorizontal: 12, marginBottom: 8,
+                    borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 12, backgroundColor: '#f8fafc',
+                  }}
+                >
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 15, fontWeight: '700', color: C.text }}>{num}</Text>
                   </View>
                   <TouchableOpacity
-                    style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: C.primary, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10, gap: 6 }}
+                    style={{
+                      flexDirection: 'row', alignItems: 'center', backgroundColor: C.primary,
+                      paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10, gap: 6,
+                    }}
                     onPress={() => {
                       const n = callChoiceModal.name;
-                      const numToCall = num;
                       setCallChoiceModal(null);
-                      dialAndLog(normalizePhone(numToCall), n);
+                      dialAndLog(normalizePhone(num), n);
                     }}
                     activeOpacity={0.85}
                   >
@@ -520,7 +588,10 @@ export default function HospitalLocatorScreen() {
             </ScrollView>
 
             <TouchableOpacity
-              style={{ marginTop: 14, backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#cbd5e1', paddingVertical: 12, borderRadius: 12, alignItems: 'center' }}
+              style={{
+                marginTop: 14, backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#cbd5e1',
+                paddingVertical: 12, borderRadius: 12, alignItems: 'center',
+              }}
               onPress={() => setCallChoiceModal(null)}
               activeOpacity={0.85}
             >
@@ -551,6 +622,11 @@ function DetailRow({ icon, label, value }) {
 function DetailModal({ item, onClose, onCall }) {
   if (!item) return null;
   const hasPhone = !!normalizePhone(item.phone);
+  const lat = Number(item.lat);
+  const lng = Number(item.lng);
+  // GPS location of the hospital (latitude, longitude), shown when the hospital has coordinates.
+  const gps = hasValidCoords(lat, lng) ? `${lat.toFixed(6)}, ${lng.toFixed(6)}` : 'No GPS location listed';
+
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
@@ -559,31 +635,30 @@ function DetailModal({ item, onClose, onCall }) {
           <View style={styles.sheetHead}>
             <View style={{ flex: 1 }}>
               <Text style={styles.sheetName} numberOfLines={2}>{item.name}</Text>
-              <Text style={styles.sheetDist}>{formatDistance(item.distanceMeters)}</Text>
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={10}>
               <Ionicons name="close" size={22} color={C.gray} />
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
-            <DetailRow icon="location-outline" label="Address" value={item.address} />
+          {/* Hospital name (header), address, phone number, and GPS location */}
+          <View>
+            <DetailRow icon="location-outline" label="Address" value={item.address || 'No address listed'} />
             <DetailRow icon="call-outline" label="Phone" value={item.phone || 'No number listed'} />
-            <DetailRow icon="globe-outline" label="Website" value={item.website} />
-            <DetailRow icon="business-outline" label="Operator" value={item.operator} />
-            <DetailRow icon="time-outline" label="Opening hours" value={item.openingHours} />
-            <DetailRow
-              icon="medkit-outline"
-              label="Emergency department"
-              value={item.emergency ? (item.emergency === 'yes' ? 'Available' : 'Not available') : null}
-            />
-            <DetailRow icon="accessibility-outline" label="Wheelchair access" value={item.wheelchair} />
-          </ScrollView>
+            <DetailRow icon="pin-outline" label="GPS location" value={gps} />
+          </View>
 
           <View style={styles.sheetActions}>
             <TouchableOpacity
               style={[styles.sheetBtn, styles.sheetBtnOutline]}
-              onPress={() => (hasPhone ? onCall(item.phone, item.name) : openMapsSearch(item.name))}
+              onPress={() => {
+                if (hasPhone) {
+                  onClose();
+                  onCall(item.phone, item.name);
+                } else {
+                  openMapsSearch(item.name);
+                }
+              }}
               activeOpacity={0.85}
             >
               <Ionicons name={hasPhone ? 'call-outline' : 'search-outline'} size={16} color={C.text} />
@@ -591,7 +666,10 @@ function DetailModal({ item, onClose, onCall }) {
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.sheetBtn, styles.sheetBtnOutline]}
-              onPress={() => getDirections(item.lat, item.lng, item.name)}
+              onPress={() => {
+                reportEvent('hospital_directions_opened');
+                getDirections(item.lat, item.lng, item.name);
+              }}
               activeOpacity={0.85}
             >
               <Ionicons name="navigate-outline" size={16} color={C.text} />
@@ -610,12 +688,9 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.bg },
 
   header: { backgroundColor: C.primary },
-  headerInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 22, paddingBottom: 14 },
+  headerInner: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingTop: 22, paddingBottom: 14 },
   headerTitle: { fontSize: 20, fontWeight: '800', color: '#fff' },
   headerSub: { fontSize: 13, color: 'rgba(255,255,255,0.9)', marginTop: 3 },
-  gpsPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.18)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
-  gpsDot: { width: 7, height: 7, borderRadius: 4 },
-  gpsText: { fontSize: 12, fontWeight: '700', color: '#fff' },
 
   mapRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.card, marginHorizontal: 16, marginTop: 14, paddingHorizontal: 14, paddingVertical: 13, borderRadius: 14, borderWidth: 1, borderColor: C.border },
   mapRowText: { flex: 1, fontSize: 14, fontWeight: '600', color: C.text },
@@ -626,21 +701,21 @@ const styles = StyleSheet.create({
   sectionSub: { fontSize: 12, color: C.text, marginTop: 2, fontWeight: '500' },
 
   searchInside: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.border },
-  searchInput: { flex: 1, fontSize: 15, color: C.text, paddingVertical: 0, fontWeight: '500' },
+  searchInput: { flex: 1, fontSize: 14, color: C.text, paddingVertical: 0, fontWeight: '400' },
 
   card: { backgroundColor: '#fff', marginHorizontal: 16, marginBottom: 12, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#e2e8f0', shadowColor: '#0f172a', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
   cardTop: { flexDirection: 'row', gap: 12 },
   iconCircle: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center' },
-  cardName: { fontSize: 16, fontWeight: '900', color: C.text, marginBottom: 6, letterSpacing: 0.2 },
+  cardName: { fontSize: 14, fontWeight: '900', color: C.text, marginBottom: 6, letterSpacing: 0.2 },
 
   badgeRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
-  distPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#f1f5f9', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  distText: { fontSize: 13, fontWeight: '700', color: C.text },
+  distText: { fontSize: 12, fontWeight: '500', color: C.text },
   tagPill: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: C.border, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   tagPillText: { fontSize: 11, fontWeight: '700', color: C.text },
 
   infoLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 3 },
-  infoText: { flex: 1, fontSize: 14, color: C.text, fontWeight: '500', lineHeight: 20 },
+  infoIcon: { marginTop: 3 },
+  infoText: { flex: 1, fontSize: 13, color: C.text, fontWeight: '500', lineHeight: 20 },
 
   cardActions: { flexDirection: 'row', gap: 8, marginTop: 12 },
   actionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff' },
