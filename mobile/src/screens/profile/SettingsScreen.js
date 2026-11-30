@@ -35,7 +35,7 @@ export default function SettingsScreen() {
         )}
         <View style={s.menuCard}>
           {[
-            { icon: 'person', bg: '#fdecea', color: '#e74c3c', title: 'Edit Account', sub: 'Update name, email and phone', onPress: () => setE(true), guest: false },
+            { icon: 'person', bg: '#fdecea', color: '#e74c3c', title: 'Edit Account', sub: 'Update name and password', onPress: () => setE(true), guest: false },
           ].filter(row => !isGuest || row.guest).map((row, i, arr) => (
             <React.Fragment key={row.title}>
               {i > 0 && <View style={s.menuDivider} />}

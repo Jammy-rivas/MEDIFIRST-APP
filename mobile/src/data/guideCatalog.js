@@ -166,28 +166,58 @@ export const findBuiltIn = (guide) => {
   return LOCAL_GUIDES.find((g) => normalizeCategory(g.category) === cat) || null;
 };
 
-// Fills any step without a usable picture or description from the built-in step at the same position.
-const fillSteps = (steps = [], fallback = []) =>
-  steps.map((st, i) => ({
-    ...st,
-    image: toImageSource(st.image) ? st.image : (fallback[i]?.image ?? null),
-    description: st.description || fallback[i]?.description || '',
-  }));
+// The 7 built-in categories use the catalog text.
+// A picture uploaded in the admin for the same category replaces the catalog picture for the same step number.
+const BUILTIN_CATEGORIES = new Set(LOCAL_GUIDES.map((g) => normalizeCategory(g.category)));
 
-// Gives a guide its pictures and descriptions. Keeps what it already has and fills the missing ones.
+const isBuiltInCategory = (guide) => BUILTIN_CATEGORIES.has(normalizeCategory(guide?.category));
+
+const isRemote = (uri) => /^https?:\/\//.test(String(uri || ''));
+
+// Applies the admin pictures (the server guide in the same category) to the catalog steps, by step number.
+const applyAdminPictures = (builtIn, serverList) => {
+  const server = serverList.find(
+    (g) => g && normalizeCategory(g.category) === normalizeCategory(builtIn.category)
+  );
+  if (!server || !Array.isArray(server.steps) || !builtIn.steps) return builtIn;
+
+  const steps = builtIn.steps.map((st, i) => {
+    const adminImage = server.steps[i]?.image;
+    return isRemote(adminImage) ? { ...st, image: adminImage } : st;
+  });
+  return { ...builtIn, steps };
+};
+
+// Returns the 7 catalog guides (with admin pictures where uploaded), plus any server guide in another category.
+export const mergeWithCatalog = (serverList = []) => {
+  const list = Array.isArray(serverList) ? serverList.filter(Boolean) : [];
+  const builtIns = LOCAL_GUIDES.map((g) => applyAdminPictures(g, list));
+  const extras = list.filter((g) => !isBuiltInCategory(g));
+  return [...builtIns, ...extras];
+};
+
+// Gives a guide its text and pictures.
+// For the 7 categories, keeps the admin pictures already on the guide and fills any missing picture from the catalog.
 export const withBundledImages = (guide) => {
   if (!guide) return guide;
   const builtIn = findBuiltIn(guide);
-  const out = { ...guide };
+  if (!builtIn || !isBuiltInCategory(guide)) return guide;
 
-  if (out.steps?.length) {
-    out.steps = fillSteps(out.steps, builtIn?.steps || []);
-  } else if (builtIn?.steps && !out.variants) {
-    out.steps = builtIn.steps;
-  }
+  const source = guide.steps?.length ? guide.steps : builtIn.steps || [];
+  const steps = source.map((st, i) => ({
+    ...st,
+    image: toImageSource(st.image) ? st.image : builtIn.steps?.[i]?.image ?? null,
+  }));
 
-  if (out.variants?.length) {
-    out.variants = out.variants.map((v) => withBundledImages(v));
-  }
-  return out;
+  return {
+    ...guide,
+    _id: builtIn._id,
+    title: builtIn.title,
+    description: builtIn.description,
+    severity: builtIn.severity,
+    category: builtIn.category,
+    steps: builtIn.steps ? steps : undefined,
+    variants: builtIn.variants,
+    isOfflineAvailable: true,
+  };
 };

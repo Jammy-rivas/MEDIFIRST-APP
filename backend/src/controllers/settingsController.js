@@ -1,7 +1,11 @@
 const Hotline = require('../models/Hotline');
 const SystemSetting = require('../models/SystemSetting');
 
-// ── Emergency Hotlines (admin) ──
+// The only settings the admin can see or change.
+// SMS, hospital locator, and GPS sharing stay in the database for the app, but are not managed here.
+const ADMIN_SETTING_KEYS = ['enable_chatbot', 'enable_first_aid_guides', 'maintenance_mode'];
+
+// ── Emergency Hotlines (admin)
 // GET /api/admin/hotlines
 exports.getHotlines = async (req, res) => {
   try {
@@ -56,7 +60,7 @@ exports.deleteHotline = async (req, res) => {
 // GET /api/admin/settings
 exports.getSystemSettings = async (req, res) => {
   try {
-    const settings = await SystemSetting.find().sort({ settingKey: 1 });
+    const settings = await SystemSetting.find({ settingKey: { $in: ADMIN_SETTING_KEYS } }).sort({ settingKey: 1 });
     res.json({ success: true, settings });
   } catch (e) {
     res.status(500).json({ success: false, message: 'Server error', error: e.message });
@@ -66,6 +70,9 @@ exports.getSystemSettings = async (req, res) => {
 // PUT /api/admin/settings/:key
 exports.updateSystemSetting = async (req, res) => {
   try {
+    if (!ADMIN_SETTING_KEYS.includes(req.params.key)) {
+      return res.status(400).json({ success: false, message: 'This setting is not managed from the admin screen.' });
+    }
     const { value, description, isEnabled } = req.body;
     const s = await SystemSetting.findOne({ settingKey: req.params.key });
     if (!s) return res.status(404).json({ success: false, message: 'Setting not found.' });
@@ -79,7 +86,7 @@ exports.updateSystemSetting = async (req, res) => {
   }
 };
 
-// ── Public hotline read (used by One-Tap Emergency Call) ──
+// ── Public hotline read (used by One-Tap Emergency Call) 
 // GET /api/hotlines
 exports.getPublicHotlines = async (req, res) => {
   try {

@@ -4,13 +4,12 @@ import {
   Alert, Linking, Modal, StatusBar, Dimensions, SafeAreaView, Platform, FlatList,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getGuideById } from '../../api/firstAidApi';
+import { getGuideById, getAllGuides } from '../../api/firstAidApi';
 import { recordGuideView } from '../../api/guideViewApi';
-import { attachLocalImages } from '../../utils/offlineGuides';
+import { attachLocalImages, readSavedGuides } from '../../utils/offlineGuides';
 import { reportEvent } from '../../utils/activityReporter';
-import {
-  LOCAL_GUIDES, normalizeCategory, toImageSource, withBundledImages,
-} from '../../data/guideCatalog';
+import { normalizeCategory, toImageSource, withBundledImages, normTitle } from '../../data/guideCatalog';
+import { mergeWithCatalog } from '../../data/guideMerge';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -21,6 +20,7 @@ const INK_MUTED = '#6b7280';
 const SURFACE_BG = '#f8fafc';
 const CARD_BG = '#ffffff';
 const BORDER = '#e2e8f0';
+const PICTURE_BORDER = '#64748b';
 
 // Heading shown above the chooser options.
 const CHOOSER_TITLES = {
@@ -54,18 +54,31 @@ const VIDEO_BY_CATEGORY = {
   stroke: VIDEO_BY_ID.local_stroke,
 };
 
-// ── Picture view: half of the screen, tap anywhere to close ──────────────────
+// ── Full-screen picture view: back arrow on the left of the header, tap anywhere to close ──
 function ImageModal({ visible, imageSource, onClose }) {
   return (
-    <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <TouchableOpacity activeOpacity={1} style={modalStyles.overlay} onPress={onClose}>
-        <View style={modalStyles.sheet}>
-          <View style={modalStyles.handle} />
+    <Modal visible={visible} transparent={false} animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+      <TouchableOpacity activeOpacity={1} style={modalStyles.root} onPress={onClose}>
+        <View style={modalStyles.header}>
+          <TouchableOpacity
+            onPress={onClose}
+            style={modalStyles.backBtn}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="chevron-back" size={24} color="#fff" />
+          </TouchableOpacity>
+          <Text style={modalStyles.headerTitle}>Picture</Text>
+          <View style={{ width: 36 }} />
+        </View>
+
+        <View style={modalStyles.imageWrap}>
           {imageSource ? (
             <Image source={imageSource} style={modalStyles.fullImg} resizeMode="contain" />
           ) : null}
-          <Text style={modalStyles.hint}>Tap anywhere to close</Text>
         </View>
+
+        <Text style={modalStyles.hint}>Tap anywhere to close</Text>
       </TouchableOpacity>
     </Modal>
   );
@@ -113,7 +126,7 @@ function VariantChooser({ guide, onSelect }) {
   );
 }
 
-// ── Step Pager: one step per page. Smaller picture, description below it ────
+// ── Step Pager: one step per page. Large picture with border, description below it ──
 function StepPager({ steps, startIndex, onIndexChange, onImagePress, imgErrors, onImgError }) {
   const listRef = useRef(null);
   const [current, setCurrent] = useState(startIndex);
@@ -153,31 +166,34 @@ function StepPager({ steps, startIndex, onIndexChange, onImagePress, imgErrors, 
           <Text style={pagerStyles.title}>{item.title}</Text>
         </View>
 
+        {/* Outer frame: thick border. Inner frame: padding so the picture sits inside the border. */}
         <View style={pagerStyles.imageArea}>
-          {!imgSrc || imgErrors[index] ? (
-            <View style={pagerStyles.imgPlaceholder}>
-              <Ionicons name="image-outline" size={34} color={INK_MUTED} />
-              <Text style={pagerStyles.placeholderLabel}>
-                {imgSrc ? 'Picture could not load' : 'No picture for this step'}
-              </Text>
-            </View>
-          ) : (
-            <TouchableOpacity
-              activeOpacity={0.92}
-              onPress={() => onImagePress(imgSrc)}
-              style={StyleSheet.absoluteFill}
-            >
-              <Image
-                source={imgSrc}
-                style={pagerStyles.img}
-                resizeMode="contain"
-                onError={(e) => {
-                  console.log('Guide picture failed:', item.title, e?.nativeEvent?.error);
-                  onImgError(index);
-                }}
-              />
-            </TouchableOpacity>
-          )}
+          <View style={pagerStyles.imageInner}>
+            {!imgSrc || imgErrors[index] ? (
+              <View style={pagerStyles.imgPlaceholder}>
+                <Ionicons name="image-outline" size={40} color={INK_MUTED} />
+                <Text style={pagerStyles.placeholderLabel}>
+                  {imgSrc ? 'Picture could not load' : 'No picture for this step'}
+                </Text>
+              </View>
+            ) : (
+              <TouchableOpacity
+                activeOpacity={0.92}
+                onPress={() => onImagePress(imgSrc)}
+                style={pagerStyles.imgTouch}
+              >
+                <Image
+                  source={imgSrc}
+                  style={pagerStyles.img}
+                  resizeMode="contain"
+                  onError={(e) => {
+                    console.log('Guide picture failed:', item.title, e?.nativeEvent?.error);
+                    onImgError(index);
+                  }}
+                />
+              </TouchableOpacity>
+            )}
+          </View>
 
           {index > 0 && (
             <TouchableOpacity
@@ -252,11 +268,11 @@ export default function GuideDetailScreen({ navigation, route }) {
 
   // Counts one view of the guide each time it opens (CPR or Choking counts once, not per option).
   useEffect(() => {
-  if (guide?._id) {
-    recordGuideView(guide);
-    reportEvent('guide_viewed');
-  }
-}, [guide?._id]);
+    if (guide?._id) {
+      recordGuideView(guide);
+      reportEvent('guide_viewed');
+    }
+  }, [guide?._id]);
 
   useEffect(() => {
     if (localGuide) {
@@ -279,16 +295,22 @@ export default function GuideDetailScreen({ navigation, route }) {
   const fetchGuide = async () => {
     setLoading(true);
     try {
-      if (String(guideId || '').startsWith('local_')) throw new Error('built-in guide');
-      const data = await getGuideById(guideId);
-      if (!data?.guide) throw new Error('no guide');
-      const [withPictures] = await attachLocalImages([withBundledImages(data.guide)]);
+      // Same merged list as the Guides screen, so admin edits and pictures appear here too.
+      const data = await getAllGuides({});
+      const list = mergeWithCatalog((data?.guides || []).filter((g) => g && g.title));
+      const found =
+        list.find((g) => g._id === guideId) ||
+        list.find((g) => normTitle(g.title) === normTitle(route.params?.title));
+      if (!found) throw new Error('not found');
+      const [withPictures] = await attachLocalImages([found]);
       setGuide(withPictures);
     } catch (_) {
-      const local = LOCAL_GUIDES.find(
-        (g) => g._id === guideId || g.title?.toLowerCase() === route.params?.title?.toLowerCase()
-      );
-      setGuide(local ? withBundledImages(local) : null);
+      // Offline: use the list saved on the phone, with the same merge.
+      const saved = mergeWithCatalog(await readSavedGuides());
+      const found =
+        saved.find((g) => g._id === guideId) ||
+        saved.find((g) => normTitle(g.title) === normTitle(route.params?.title));
+      setGuide(found ? (await attachLocalImages([found]))[0] : null);
     } finally {
       setLoading(false);
     }
@@ -491,45 +513,54 @@ const chooserStyles = StyleSheet.create({
   count: { fontSize: 11.5, color: INK_MUTED, fontWeight: '600', marginTop: 8 },
 });
 
+// Full-screen picture view (black background, back arrow on the left, tap anywhere to close).
 const modalStyles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'flex-end',
+  root: { flex: 1, backgroundColor: '#000' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 0) + 10 : 50,
+    paddingBottom: 10,
+    paddingHorizontal: 12,
+    gap: 10,
   },
-  sheet: {
-    height: SCREEN_HEIGHT * 0.5,
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 16,
-  },
-  handle: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: '#e2e8f0', marginBottom: 12 },
-  fullImg: { flex: 1, width: '100%', borderRadius: 12, backgroundColor: '#f3f4f6' },
-  hint: { fontSize: 12, color: '#94a3b8', textAlign: 'center', marginTop: 10 },
+  backBtn: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center' },
+  headerTitle: { flex: 1, textAlign: 'center', color: '#fff', fontSize: 16, fontWeight: '800' },
+  imageWrap: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12 },
+  fullImg: { width: '100%', height: '100%' },
+  hint: { fontSize: 13, color: '#cbd5e1', textAlign: 'center', paddingVertical: 24 },
 });
 
 const pagerStyles = StyleSheet.create({
-  page: { flex: 1, paddingTop: 16 },
+  page: { flex: 1, paddingTop: 12 },
   titleRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 10, marginBottom: 12 },
   stepBadge: { width: 26, height: 26, borderRadius: 13, backgroundColor: HEADER_RED, justifyContent: 'center', alignItems: 'center' },
   stepBadgeText: { fontSize: 13, fontWeight: '800', color: '#fff' },
   title: { flex: 1, fontSize: 19, fontWeight: '800', color: INK_DARK, lineHeight: 25 },
 
-  // Smaller picture area: about a third of the screen height.
+  // Outer frame: thick, dark border with rounded corners. Taller so the picture is easy to see.
   imageArea: {
     marginHorizontal: 16,
-    height: SCREEN_HEIGHT * 0.3,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: BORDER,
+    height: SCREEN_HEIGHT * 0.48,
+    borderRadius: 18,
+    borderWidth: 3,
+    borderColor: 'transparent',
     backgroundColor: CARD_BG,
     overflow: 'hidden',
     marginBottom: 14,
   },
-  img: { width: '100%', height: '100%', backgroundColor: '#f3f4f6' },
+  // Inner frame: padding so the picture sits inside its own border.
+  imageInner: {
+    flex: 1,
+    margin: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: '#f8fafc',
+    overflow: 'hidden',
+  },
+  imgTouch: { flex: 1 },
+  img: { width: '100%', height: '100%', backgroundColor: '#f8fafc' },
   imgPlaceholder: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 6 },
   placeholderLabel: { fontSize: 12, fontWeight: '600', color: INK_MUTED },
 

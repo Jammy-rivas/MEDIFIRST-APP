@@ -5,41 +5,32 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import NetInfo from '@react-native-community/netinfo';
 import { getAllGuides } from '../api/firstAidApi';
-import { LOCAL_GUIDES, normalizeCategory } from '../data/guideCatalog';
+import { mergeWithCatalog } from '../data/guideMerge';
 import {
   downloadGuides, collectPictureUrls, missingUrls, estimateMB, pictureSourceHost,
-  isPromptDone, markPromptDone,
+  isPromptDone, markPromptDone, visibleOnly,
 } from '../utils/offlineGuides';
 
 const { height: SCREEN_H } = Dimensions.get('window');
 const RED = '#e74c3c';
 const MB = 1024 * 1024;
 
-// Same rule as the Guides list: CPR and Choking always come from the app,
-// and a server guide replaces the built-in guide in its category.
-const CHOOSER_CATEGORIES = ['cpr', 'choking'];
-
-const countVisibleGuides = (serverList) => {
-  const kept = serverList.filter((g) => !CHOOSER_CATEGORIES.includes(normalizeCategory(g.category)));
-  const serverCats = new Set(kept.map((g) => normalizeCategory(g.category)));
-  const builtIn = LOCAL_GUIDES.filter((g) => !serverCats.has(normalizeCategory(g.category)));
-  return kept.length + builtIn.length;
-};
-
 const toMB = (bytes) => ((bytes || 0) / MB).toFixed(1);
 
-// Bottom sheet shown on the guest and user home screens.
-// It is asked once per account. Switching to another account shows it again.
-// accountKey is 'guest' for guests, or the user's id for registered users.
+// Bottom sheet for guests and registered users. The same component is used for both.
+// It shows only when pictures still need to be saved on the phone.
+// Once they are saved, it does not appear again. It comes back only when the admin adds new pictures.
 export default function OfflineDownloadPrompt({ accountKey = 'guest' }) {
   const [visible, setVisible] = useState(false);
-  const [phase, setPhase] = useState('loading'); // 'loading' | 'ready' | 'ask' | 'downloading'
-  const [readyNote, setReadyNote] = useState('builtin'); // 'builtin' | 'saved'
-  const [serverList, setServerList] = useState([]);
-  const [serverPictures, setServerPictures] = useState(0);
+  const [phase, setPhase] = useState('loading'); // 'loading' | 'ask' | 'downloading'
+  const [rawList, setRawList] = useState([]);
+  const [guideCount, setGuideCount] = useState(0);
+  const [newPictures, setNewPictures] = useState(0);
+  const [totalPictures, setTotalPictures] = useState(0);
   const [sizeMB, setSizeMB] = useState(0);
   const [source, setSource] = useState('');
   const [loadFailed, setLoadFailed] = useState(false);
+  const [wasDone, setWasDone] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [progress, setProgress] = useState({ doneBytes: 0, totalBytes: 0, done: 0, total: 0 });
 
@@ -59,66 +50,71 @@ export default function OfflineDownloadPrompt({ accountKey = 'guest' }) {
     setLoadFailed(false);
 
     try {
-      if (await isPromptDone(key)) {
-        if (!stale()) setVisible(false);
-        return;
-      }
+      const done = await isPromptDone(key);
       if (stale()) return;
-      setVisible(true);
+      setWasDone(done);
 
       const net = await NetInfo.fetch().catch(() => null);
       if (stale()) return;
-      if (!net?.isConnected || net.isInternetReachable === false) {
+      const online = !!net?.isConnected && net.isInternetReachable !== false;
+
+      if (!online) {
+        // Offline: a user who already answered is not bothered. Others see the message.
+        if (done) return setVisible(false);
         setLoadFailed(true);
         setErrorMsg('No internet connection. Connect to Wi-Fi or mobile data, then tap Try again.');
+        setVisible(true);
         setPhase('ask');
         return;
       }
 
-      let list = [];
+      let raw = [];
       try {
         const data = await getAllGuides({});
-        list = (data?.guides || []).filter((g) => g && g.title);
+        raw = (data?.guides || []).filter((g) => g && g.title);
       } catch (e) {
         if (stale()) return;
+        if (done) return setVisible(false);
         const status = e?.response?.status ? ` (HTTP ${e.response.status})` : '';
         const msg = e?.response?.data?.message || e?.message || 'Unknown error';
         console.log('Download prompt: could not load guides:', msg, status);
         setLoadFailed(true);
         setErrorMsg(`Could not reach the server${status}: ${msg}. Tap Try again.`);
+        setVisible(true);
         setPhase('ask');
         return;
       }
       if (stale()) return;
 
-      const urls = collectPictureUrls(list);
+      // Pictures come from the server copies. Hidden guides are never counted.
+      const urls = collectPictureUrls(raw);
       const missing = await missingUrls(urls);
       if (stale()) return;
 
-      setServerList(list);
-      setSource(pictureSourceHost(urls));
-      setServerPictures(missing.length);
-
-      if (urls.length === 0) {
-        setReadyNote('builtin');
-        setPhase('ready');
-        return;
-      }
-      if (missing.length === 0) {
-        setReadyNote('saved');
-        setPhase('ready');
+      // Nothing to save, or everything is already saved: the prompt stays hidden.
+      if (urls.length === 0 || missing.length === 0) {
+        setVisible(false);
         return;
       }
 
+      const visibleCount = visibleOnly(mergeWithCatalog(raw)).length;
       const mb = await estimateMB(missing);
       if (stale()) return;
+
+      setRawList(raw);
+      setGuideCount(visibleCount);
+      setTotalPictures(urls.length);
+      setNewPictures(missing.length);
+      setSource(pictureSourceHost(urls));
       setSizeMB(mb);
+      setVisible(true);
       setPhase('ask');
     } catch (e) {
       if (stale()) return;
       console.log('Download prompt check failed:', e?.message || e);
       setLoadFailed(true);
       setErrorMsg(`Something went wrong: ${e?.message || e}`);
+      setVisible(true);
       setPhase('ask');
     }
   };
@@ -132,12 +128,7 @@ export default function OfflineDownloadPrompt({ accountKey = 'guest' }) {
     return () => sub.remove();
   }, [accountKey]);
 
-  // "Got it": this account is done. The sheet does not come back for this account.
-  const markReady = async () => {
-    await markPromptDone(accountRef.current).catch(() => {});
-    setVisible(false);
-  };
-
+  // "No thanks" hides the sheet for this session only. It comes back on the next app open.
   const startDownload = async () => {
     if (loadFailed) {
       check();
@@ -149,12 +140,12 @@ export default function OfflineDownloadPrompt({ accountKey = 'guest' }) {
     setPhase('downloading');
     setProgress({ doneBytes: 0, totalBytes: 0, done: 0, total: 0 });
     try {
-      const res = await downloadGuides(serverList, (p) => setProgress(p));
+      const res = await downloadGuides(rawList, (p) => setProgress(p));
       await markPromptDone(key).catch(() => {});
       setVisible(false);
       Alert.alert(
-        'Guides ready offline',
-        `${countVisibleGuides(serverList)} guides and ${res.total} pictures (${toMB(res.doneBytes)} MB) are saved on this phone.`
+        'Guides saved',
+        `${guideCount} guides and ${res.total} pictures (${toMB(res.doneBytes)} MB) now work without internet.`
       );
     } catch (e) {
       setPhase('ask');
@@ -166,111 +157,93 @@ export default function OfflineDownloadPrompt({ accountKey = 'guest' }) {
 
   if (!visible) return null;
 
-  const guideCount = countVisibleGuides(serverList);
   const pct = progress.totalBytes > 0
     ? Math.min(100, Math.round((progress.doneBytes / progress.totalBytes) * 100))
     : 0;
 
-  const readyText = readyNote === 'saved'
-    ? 'The guide pictures are already saved on this phone, so they work without internet.'
-    : `The ${guideCount} guides and their pictures are already inside the app. They work without internet, so no download is needed.`;
-
   return (
     <View style={styles.overlay} pointerEvents="box-none">
-      <View style={[styles.sheet, phase === 'ready' && styles.sheetShort]}>
+      <View style={styles.sheet}>
         <View style={styles.handle} />
 
-        {phase === 'ready' && (
-          <>
-            <View style={[styles.iconWrap, styles.iconWrapOk]}>
-              <Ionicons name="checkmark-circle" size={34} color="#16a34a" />
-            </View>
-            <Text style={styles.title}>First aid guides are ready offline</Text>
-            <Text style={styles.body}>{readyText}</Text>
-            <TouchableOpacity style={styles.primaryBtn} onPress={markReady} activeOpacity={0.85}>
-              <Ionicons name="checkmark" size={20} color="#fff" />
-              <Text style={styles.primaryTxt}>Got it</Text>
-            </TouchableOpacity>
-          </>
+        <View style={styles.iconWrap}>
+          <Ionicons name="cloud-download" size={32} color={RED} />
+        </View>
+
+        <Text style={styles.title}>
+          {phase === 'downloading'
+            ? 'Saving guides…'
+            : wasDone
+            ? 'New guide pictures available'
+            : 'Download First Aid Guides'}
+        </Text>
+
+        {phase === 'loading' && (
+          <View style={styles.progressBox}>
+            <ActivityIndicator color={RED} />
+            <Text style={styles.progressHint}>Checking the guides…</Text>
+          </View>
         )}
 
-        {(phase === 'loading' || phase === 'ask' || phase === 'downloading') && (
-          <>
-            <View style={styles.iconWrap}>
-              <Ionicons name="cloud-download" size={32} color={RED} />
+        {phase === 'downloading' && (
+          <View style={styles.progressBox}>
+            <View style={styles.spinRow}>
+              <ActivityIndicator size="small" color={RED} />
+              <Text style={styles.progressMB}>
+                {toMB(progress.doneBytes)} MB of {toMB(progress.totalBytes)} MB
+              </Text>
             </View>
+            <View style={styles.bar}>
+              <View style={[styles.barFill, { width: `${pct}%` }]} />
+            </View>
+            <Text style={styles.progressSub}>
+              {pct}% · picture {progress.done} of {progress.total}
+            </Text>
+            <Text style={styles.progressHint}>Keep the app open until the download finishes.</Text>
+          </View>
+        )}
 
-            <Text style={styles.title}>
-              {phase === 'downloading' ? 'Downloading guides…' : 'Download extra guide pictures?'}
+        {phase === 'ask' && (
+          <>
+            <Text style={styles.body}>
+              Save the guide pictures on this phone so they work without internet.
             </Text>
 
-            {phase === 'loading' && (
-              <View style={styles.progressBox}>
-                <ActivityIndicator color={RED} />
-                <Text style={styles.progressHint}>Checking the guides…</Text>
+            {!loadFailed && (
+              <View style={styles.statRow}>
+                <View style={styles.stat}>
+                  <Text style={styles.statNum}>{guideCount}</Text>
+                  <Text style={styles.statLbl}>guides</Text>
+                </View>
+                <View style={styles.statDivider} />
+                <View style={styles.stat}>
+                  <Text style={styles.statNum}>{newPictures}</Text>
+                  <Text style={styles.statLbl}>pictures</Text>
+                </View>
+                <View style={styles.statDivider} />
+                <View style={styles.stat}>
+                  <Text style={styles.statNum}>{sizeMB.toFixed(1)} MB</Text>
+                  <Text style={styles.statLbl}>about</Text>
+                </View>
               </View>
             )}
 
-            {phase === 'downloading' && (
-              <View style={styles.progressBox}>
-                <View style={styles.spinRow}>
-                  <ActivityIndicator size="small" color={RED} />
-                  <Text style={styles.progressMB}>
-                    {toMB(progress.doneBytes)} MB of {toMB(progress.totalBytes)} MB
-                  </Text>
-                </View>
-                <View style={styles.bar}>
-                  <View style={[styles.barFill, { width: `${pct}%` }]} />
-                </View>
-                <Text style={styles.progressSub}>
-                  {pct}% · picture {progress.done} of {progress.total}
-                </Text>
-                <Text style={styles.progressHint}>Keep the app open until the download finishes.</Text>
+            {!!errorMsg && (
+              <View style={styles.errorBox}>
+                <Ionicons name="alert-circle" size={16} color={RED} />
+                <Text style={styles.errorText}>{errorMsg}</Text>
               </View>
             )}
 
-            {phase === 'ask' && (
-              <>
-                <Text style={styles.body}>
-                  Save the extra pictures from the server on this phone so they work without internet.
-                </Text>
+            {!!source && !loadFailed && <Text style={styles.sourceText}>Server: {source}</Text>}
 
-                {!loadFailed && (
-                  <View style={styles.statRow}>
-                    <View style={styles.stat}>
-                      <Text style={styles.statNum}>{serverPictures}</Text>
-                      <Text style={styles.statLbl}>pictures</Text>
-                    </View>
-                    <View style={styles.statDivider} />
-                    <View style={styles.stat}>
-                      <Text style={styles.statNum}>{sizeMB.toFixed(1)} MB</Text>
-                      <Text style={styles.statLbl}>about</Text>
-                    </View>
-                  </View>
-                )}
-
-                {!!errorMsg && (
-                  <View style={styles.errorBox}>
-                    <Ionicons name="alert-circle" size={16} color={RED} />
-                    <Text style={styles.errorText}>{errorMsg}</Text>
-                  </View>
-                )}
-
-                {!!source && !loadFailed && <Text style={styles.sourceText}>Server: {source}</Text>}
-
-                <Text style={styles.note}>
-                  Once saved, this stays on the phone and cannot be removed. Uninstalling the app deletes it.
-                </Text>
-
-                <TouchableOpacity style={styles.primaryBtn} onPress={startDownload} activeOpacity={0.85}>
-                  <Ionicons name={loadFailed ? 'refresh' : 'download-outline'} size={20} color="#fff" />
-                  <Text style={styles.primaryTxt}>{loadFailed ? 'Try again' : 'Download'}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.secondaryBtn} onPress={() => setVisible(false)} activeOpacity={0.7}>
-                  <Text style={styles.secondaryTxt}>No thanks</Text>
-                </TouchableOpacity>
-              </>
-            )}
+            <TouchableOpacity style={styles.primaryBtn} onPress={startDownload} activeOpacity={0.85}>
+              <Ionicons name={loadFailed ? 'refresh' : 'download-outline'} size={20} color="#fff" />
+              <Text style={styles.primaryTxt}>{loadFailed ? 'Try again' : 'Download'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.secondaryBtn} onPress={() => setVisible(false)} activeOpacity={0.7}>
+              <Text style={styles.secondaryTxt}>No thanks</Text>
+            </TouchableOpacity>
           </>
         )}
       </View>
@@ -299,13 +272,11 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.18,
     shadowRadius: 12,
   },
-  sheetShort: { height: SCREEN_H * 0.4 },
   handle: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: '#e2e8f0', marginBottom: 16 },
   iconWrap: {
     alignSelf: 'center', width: 60, height: 60, borderRadius: 30,
     backgroundColor: '#fdecea', justifyContent: 'center', alignItems: 'center', marginBottom: 12,
   },
-  iconWrapOk: { backgroundColor: '#e8f8ef' },
   title: { fontSize: 20, fontWeight: '900', color: '#0f172a', textAlign: 'center' },
   body: { fontSize: 14, color: '#334155', textAlign: 'center', lineHeight: 20, marginTop: 8 },
 
@@ -331,8 +302,6 @@ const styles = StyleSheet.create({
   },
   errorText: { flex: 1, fontSize: 12, color: '#b91c1c', lineHeight: 17 },
   sourceText: { fontSize: 11, color: '#94a3b8', textAlign: 'center', marginTop: 10 },
-
-  note: { fontSize: 12, color: '#64748b', textAlign: 'center', lineHeight: 17, marginTop: 12 },
 
   primaryBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,

@@ -12,7 +12,7 @@ const systemLogSchema = new mongoose.Schema(
     action: { type: String, required: true, trim: true },
     description: { type: String, default: '' },
 
-    // Who did it
+    // Medifirst
     actor: {
       userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
       name: { type: String, default: '' },
@@ -20,13 +20,13 @@ const systemLogSchema = new mongoose.Schema(
       role: { type: String, default: '' },
     },
 
-    // What it was done to
+    // User 
     target: {
       model: { type: String, default: '' },
       id: { type: String, default: '' },
     },
 
-    // Device name only (for example "Samsung Galaxy A54")
+    // Device name
     deviceName: { type: String, default: '' },
 
     meta: { type: mongoose.Schema.Types.Mixed, default: {} },

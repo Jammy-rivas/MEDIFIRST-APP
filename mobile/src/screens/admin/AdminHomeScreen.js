@@ -291,13 +291,13 @@ export default function AdminHomeScreen({ navigation }) {
                     key={n._id || i}
                     style={[s.rowItem, i === broadcasts.length - 1 && { borderBottomWidth: 0 }]}
                   >
-                    <View style={[s.dot, { backgroundColor: n.type === 'emergency' ? '#e74c3c' : '#2980b9' }]} />
+                    <View style={[s.dot, { backgroundColor: n.type === 'emergency' ? '#000' : '#000' }]} />
                     <View style={{ flex: 1, marginRight: 8 }}>
                       <Text style={s.rowTitle}>{n.title}</Text>
                       <Text style={s.rowSub} numberOfLines={2}>{n.message}</Text>
                     </View>
-                    <TouchableOpacity style={s.delIconBtn} onPress={() => handleDeleteBroadcast(n)}>
-                      <Ionicons name="trash-outline" size={16} color="#e74c3c" />
+                    <TouchableOpacity onPress={() => handleDeleteBroadcast(n)} activeOpacity={0.6}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#4b5563' }}>Delete</Text>
                     </TouchableOpacity>
                   </View>
                 ))
@@ -436,7 +436,7 @@ export default function AdminHomeScreen({ navigation }) {
 
             <Text style={s.fieldLbl}>Alert Category</Text>
             <View style={s.chipRow}>
-              {['emergency', 'alert', 'update', 'info'].map((t) => (
+              {['emergency', 'alert', 'update',].map((t) => (
                 <TouchableOpacity
                   key={t}
                   style={[s.chip, notifType === t && s.chipOn]}
@@ -474,7 +474,7 @@ export default function AdminHomeScreen({ navigation }) {
                 <Text style={[s.modalBtnTxt, { color: '#475569' }]}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[s.modalBtn, { backgroundColor: '#e74c3c' }]}
+                style={[s.modalBtn, { backgroundColor: '#000' }]}
                 onPress={sendNotification}
                 disabled={sending}
               >
@@ -590,7 +590,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8,
     borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#f8fafc',
   },
-  chipOn: { backgroundColor: '#e74c3c', borderColor: '#e74c3c' },
+  chipOn: { backgroundColor: '#000', borderColor: '#000' },
   chipTxt: { fontSize: 10.5, fontWeight: '800', color: '#475569' },
   input: {
     borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10,

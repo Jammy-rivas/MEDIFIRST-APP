@@ -2,17 +2,38 @@ const User = require('../models/User');
 const FirstAidGuide = require('../models/FirstAidGuide');
 const { logSystemEvent } = require('../utils/systemLogger');
 
+const BUILTIN_CATEGORIES = ['cpr', 'choking', 'burns', 'bleeding', 'fractures', 'seizures', 'stroke'];
+
+const normCat = (c = '') => {
+  const v = String(c).toLowerCase().trim();
+  return v === 'seizure' ? 'seizures' : v;
+};
+
 // GET /api/admin/stats
+// The guide count is the 7 built-in guides plus each visible guide the admin added.
+// Saved pictures for a built-in guide are not counted again.
 exports.getStats = async (req, res) => {
   try {
     const [users, admins, guides] = await Promise.all([
       User.countDocuments({ role: { $ne: 'admin' } }),
       User.countDocuments({ role: 'admin' }),
-      FirstAidGuide.countDocuments(),
+      FirstAidGuide.find({}).select('category tags').lean(),
     ]);
+
+    const extras = guides.filter((g) => {
+      const tags = g.tags || [];
+      if (tags.includes('builtin')) return false;
+      if (tags.includes('hidden')) return false;
+      return !BUILTIN_CATEGORIES.includes(normCat(g.category));
+    });
+
     res.json({
       success: true,
-      data: { totalUsers: users, totalAdmins: admins, totalGuides: guides },
+      data: {
+        totalUsers: users,
+        totalAdmins: admins,
+        totalGuides: BUILTIN_CATEGORIES.length + extras.length,
+      },
     });
   } catch (e) {
     res.status(500).json({ success: false, message: 'Server error', error: e.message });

@@ -6,11 +6,13 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useSelector } from 'react-redux';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 import { getPublicHotlines } from '../../api/adminApi';
 import api from '../../api/axiosConfig';
 import useCallLogger from '../../utils/useCallLogger';
-import { LOCAL_GUIDES } from '../../data/guideCatalog';
+import { getAllGuides } from '../../api/firstAidApi';
+import { mergeWithCatalog } from '../../data/guideMerge';
+import { readSavedGuides } from '../../utils/offlineGuides';
 import { reportEvent } from '../../utils/activityReporter';
 
 const EMERGENCY_NUMBERS = [
@@ -19,7 +21,8 @@ const EMERGENCY_NUMBERS = [
 ];
 
 // Protocols shown on the Emergency Center. They use the same guides as the First Aid Guides list.
-// Each one shows the guide's own description and opens the full guide when tapped.
+// Each one shows the guide's description and its steps (text only). They are NOT clickable,
+// so the user can read everything right here without leaving the Emergency Center.
 const PROTOCOL_ORDER = [
   { guideId: 'local_cpr', icon: 'heart' },
   { guideId: 'local_choking', icon: 'warning' },
@@ -30,10 +33,6 @@ const PROTOCOL_ORDER = [
   { guideId: 'local_stroke', icon: 'fitness' },
 ];
 
-const PROTOCOLS = PROTOCOL_ORDER.map((p) => {
-  const guide = LOCAL_GUIDES.find((g) => g._id === p.guideId);
-  return guide ? { ...p, guide } : null;
-}).filter(Boolean);
 
 // Removes spaces, dashes, dots and brackets so the messages app reads the number.
 const cleanNumber = (n) => String(n || '').replace(/[\s\-().]/g, '');
@@ -62,6 +61,26 @@ function SectionHeader({ title }) {
   );
 }
 
+// Read-only list of numbered steps (title + description). Images are left out to keep the page short.
+function StepList({ steps }) {
+  const list = Array.isArray(steps) ? steps : [];
+  return (
+    <View>
+      {list.map((s, i) => (
+        <View key={s.stepNumber ?? i} style={styles.stepRow}>
+          <View style={styles.stepNum}>
+            <Text style={styles.stepNumTxt}>{s.stepNumber ?? i + 1}</Text>
+          </View>
+          <View style={styles.stepBody}>
+            <Text style={styles.stepTitle}>{s.title}</Text>
+            {!!s.description && <Text style={styles.stepDesc}>{s.description}</Text>}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 // Opens the SMS app with one recipient and a message.
 const openSms = async (number, message) => {
   const separator = Platform.OS === 'ios' ? '&' : '?';
@@ -72,13 +91,33 @@ const openSms = async (number, message) => {
 };
 
 export default function EmergencyScreen() {
-  const navigation = useNavigation();
   const [locating, setLocating] = useState(false);
   const [adminHotlines, setAdminHotlines] = useState([]);
   const [contacts, setContacts] = useState([]);
   const [notifyVisible, setNotifyVisible] = useState(false);
   const [notifyList, setNotifyList] = useState([]);
   const [notifyMsg, setNotifyMsg] = useState('');
+  // The 7 guides as the admin manages them. Hidden guides are left out.
+  const [merged, setMerged] = useState(() => mergeWithCatalog([]));
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const data = await getAllGuides({});
+        const list = (data?.guides || []).filter((g) => g && g.title);
+        if (alive) setMerged(mergeWithCatalog(list));
+      } catch {
+        const saved = await readSavedGuides();
+        if (alive) setMerged(mergeWithCatalog(saved));
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  const PROTOCOLS = PROTOCOL_ORDER.map((p) => {
+    const guide = merged.find((g) => g._id === p.guideId);
+    return guide ? { ...p, guide } : null;
+  }).filter(Boolean);
   const { isGuest } = useSelector((state) => state.auth);
   const dialAndLog = useCallLogger({ canLog: !isGuest, source: 'emergency' });
 
@@ -126,14 +165,6 @@ export default function EmergencyScreen() {
 
   const callNumber = (number, title) => {
     dialAndLog(number, title);
-  };
-
-  // Opens the guide itself, so the protocol summary and the full guide always match.
-  const openProtocol = (guide) => {
-    navigation.navigate('Guides', {
-      screen: 'GuideDetail',
-      params: { guideId: guide._id, title: guide.title, localGuide: guide },
-    });
   };
 
   // Gets the location, then opens the contact list. Each contact gets its own Send button.
@@ -246,25 +277,44 @@ export default function EmergencyScreen() {
         ))}
       </View>
 
-      {/* ══ FIRST AID PROTOCOLS (same content as the guides) ══ */}
+      {/* ══ FIRST AID PROTOCOLS (same content as the guides, read-only, not clickable) ══ */}
       <SectionHeader title="First Aid Protocols" />
 
       <View style={styles.unifiedCard}>
-        {PROTOCOLS.map((p, idx) => (
-          <React.Fragment key={p.guideId}>
-            <TouchableOpacity style={styles.tipRow} onPress={() => openProtocol(p.guide)} activeOpacity={0.82}>
-              <View style={styles.tipIcon}>
-                <Ionicons name={p.icon} size={22} color="#e74c3c" />
+        {PROTOCOLS.map((p, idx) => {
+          const variants = Array.isArray(p.guide.variants) ? p.guide.variants : [];
+          return (
+            <React.Fragment key={p.guideId}>
+              <View style={styles.protoBlock}>
+                <View style={styles.protoHeader}>
+                  <View style={styles.tipIcon}>
+                    <Ionicons name={p.icon} size={22} color="#e74c3c" />
+                  </View>
+                  <View style={styles.tipBody}>
+                    <Text style={styles.tipTitle}>{p.guide.title}</Text>
+                    <Text style={styles.tipText}>{p.guide.description}</Text>
+                  </View>
+                </View>
+
+                {variants.length > 0 ? (
+                  variants.map((v) => (
+                    <View key={v._id || v.title} style={styles.variantBlock}>
+                      <Text style={styles.variantTitle}>
+                        {v.variantLabel || v.title}{v.ageNote ? ` · ${v.ageNote}` : ''}
+                      </Text>
+                      <StepList steps={v.steps} />
+                    </View>
+                  ))
+                ) : (
+                  <View style={styles.variantBlock}>
+                    <StepList steps={p.guide.steps} />
+                  </View>
+                )}
               </View>
-              <View style={styles.tipBody}>
-                <Text style={styles.tipTitle}>{p.guide.title}</Text>
-                <Text style={styles.tipText}>{p.guide.description}</Text>
-                <Text style={styles.tipMore}>View steps →</Text>
-              </View>
-            </TouchableOpacity>
-            {idx < PROTOCOLS.length - 1 && <View style={styles.cardDivider} />}
-          </React.Fragment>
-        ))}
+              {idx < PROTOCOLS.length - 1 && <View style={styles.cardDivider} />}
+            </React.Fragment>
+          );
+        })}
       </View>
 
       {/* ══ DISCLAIMER ══ */}
@@ -347,7 +397,18 @@ const styles = StyleSheet.create({
   tipBody: { flex: 1 },
   tipTitle: { fontSize: 15, fontWeight: '900', color: '#0f172a', marginBottom: 2, letterSpacing: 0.2 },
   tipText: { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18 },
-  tipMore: { fontSize: 12, fontWeight: '800', color: '#e74c3c', marginTop: 6 },
+
+  // First Aid Protocols (read-only)
+  protoBlock: { paddingBottom: 14 },
+  protoHeader: { flexDirection: 'row', paddingHorizontal: 16, paddingTop: 14, gap: 13, alignItems: 'flex-start' },
+  variantBlock: { paddingHorizontal: 16, marginTop: 10 },
+  variantTitle: { fontSize: 13, fontWeight: '800', color: '#c0392b', marginBottom: 6, letterSpacing: 0.2 },
+  stepRow: { flexDirection: 'row', gap: 10, marginBottom: 10, alignItems: 'flex-start' },
+  stepNum: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#fdecea', justifyContent: 'center', alignItems: 'center', marginTop: 1 },
+  stepNumTxt: { fontSize: 11, fontWeight: '800', color: '#e74c3c' },
+  stepBody: { flex: 1 },
+  stepTitle: { fontSize: 13, fontWeight: '800', color: '#0f172a', lineHeight: 18 },
+  stepDesc: { fontSize: 12.5, fontWeight: '400', color: '#334155', lineHeight: 18, marginTop: 1 },
 
   sheetOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: 28 },

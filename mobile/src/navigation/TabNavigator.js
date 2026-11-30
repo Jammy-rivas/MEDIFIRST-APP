@@ -25,6 +25,7 @@ import VideoInstructionsScreen from '../screens/videos/VideoInstructionsScreen';
 import NotificationsScreen from '../screens/home/NotificationsScreen';
 import GuestAlertsScreen from '../screens/home/GuestAlertsScreen';
 import SourcesScreen from '../screens/home/SourcesScreen';
+import GuestEmergencyScreen from '../screens/emergency/GuestEmergencyScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createStackNavigator();
@@ -115,7 +116,12 @@ function GuestStack() {
         name="GuestAlerts"
         component={GuestAlertsScreen}
         options={{ headerShown: false }}
-      />
+        />
+      <Stack.Screen
+        name="GuestEmergency"
+        component={GuestEmergencyScreen}
+        options={{ headerShown: false }}
+      />  
       <Stack.Screen
         name="Sources"
         component={SourcesScreen}

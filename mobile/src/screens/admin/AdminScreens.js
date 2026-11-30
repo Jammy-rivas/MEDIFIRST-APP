@@ -14,7 +14,6 @@ import AdminContentScreen from './AdminContentScreen';
 import api from '../../api/axiosConfig';
 import { LOCAL_GUIDES, normalizeCategory } from '../../data/guideCatalog';
 
-
 // Goes back if there is a previous screen, otherwise opens the Admin Home screen.
 const goBackSafe = (navigation) => {
   if (navigation.canGoBack()) navigation.goBack();
@@ -29,8 +28,7 @@ const GUIDE_ICONS = {
   bleeding: 'bandage',
   fractures: 'body',
   seizures: 'pulse',
-  seizure: 'pulse',
-  stroke: 'medkit',
+  stroke: 'fitness',
 };
 
 const CATEGORY_NAMES = {
@@ -331,7 +329,7 @@ export function AdminUsage({ navigation }) {
             const icon = GUIDE_ICONS[key] || 'medical';
             return (
               <View key={g._id} style={scr.usageRow}>
-                <Ionicons name={icon} size={22} color="#e74c3c" />
+                <Ionicons name={icon} size={22} color="#000" />
                 <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
                   <Text style={gStyles.cardTitle} numberOfLines={1}>{g.title}</Text>
                   <Text style={gStyles.cardSub}>{CATEGORY_NAMES[key] || g.category}</Text>
@@ -392,7 +390,7 @@ export function AdminActivity({ navigation }) {
               key={l._id || i}
               icon="pulse"
               iconColor="#16a085"
-              iconBg="#e8f8f5"
+              iconBg="transparent"
               title={l.description || l.action || 'Emergency Event'}
               subtitle={`${l.category || 'System'} · ${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}`}
             />
@@ -492,7 +490,6 @@ export function AdminHospitals({ navigation }) {
     <View style={scr.root}>
       <Header title="Hospital Locator Data" onBack={() => goBackSafe(navigation)} />
       <Text style={[scr.note, { marginHorizontal: 16, marginTop: 10 }]}>
-        Add hospital based on the hospital locator feature
       </Text>
 
       <View style={scr.formBox}>
@@ -509,21 +506,21 @@ export function AdminHospitals({ navigation }) {
         {list.length === 0 ? (
           <Text style={scr.empty}>No hospitals in the directory yet.</Text>
         ) : (
-          list.map((h, i) => (
+                    list.map((h, i) => (
             <Card
               key={h._id || i}
-              icon="medical"
-              iconColor="#27ae60"
-              iconBg="#e9f7ef"
+              icon="call"
+              iconColor="#e74c3c"
+              iconBg="#fdecea"
               title={h.name}
-              subtitle={`${h.city || 'Cebu'} · ${h.phone || 'No phone listed'}`}
+              subtitle={`${h.number}${h.description ? ` · ${h.description}` : ''}`}
               right={
-                <View style={scr.rowBtns}>
-                  <TouchableOpacity style={scr.editBtn} onPress={() => openEdit(h)}>
-                    <Ionicons name="pencil-outline" size={16} color="#059669" />
+                <View style={scr.textBtns}>
+                  <TouchableOpacity onPress={() => openEdit(h)} activeOpacity={0.6}>
+                    <Text style={scr.actionTxt}>Edit</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={scr.delBtn} onPress={() => remove(h)}>
-                    <Ionicons name="trash-outline" size={16} color="#e74c3c" />
+                  <TouchableOpacity onPress={() => remove(h)} activeOpacity={0.6}>
+                    <Text style={scr.actionTxt}>Delete</Text>
                   </TouchableOpacity>
                 </View>
               }
@@ -671,7 +668,6 @@ export function AdminChatbot({ navigation }) {
   return (
     <View style={scr.root}>
       <Header title="AI Chatbot Knowledge Base" onBack={() => goBackSafe(navigation)} />
-
       <ScrollView contentContainerStyle={scr.pad}>
         <View style={scr.formBox}>
           <Text style={scr.formTitle}>Add Keyword-Triggered Response</Text>
@@ -684,11 +680,6 @@ export function AdminChatbot({ navigation }) {
             {saving ? <ActivityIndicator color="#fff" /> : <Text style={scr.addBtnTxt}>Save Response</Text>}
           </TouchableOpacity>
         </View>
-
-        <Text style={scr.note}>
-          An active response is used when one of its keywords appears in the user's question. Higher priority is checked first. Questions with no match go to the AI.
-        </Text>
-
         {list.length === 0 ? (
           <Text style={scr.empty}>No chatbot responses configured yet.</Text>
         ) : (
@@ -709,12 +700,14 @@ export function AdminChatbot({ navigation }) {
                   >
                     <Text style={scr.toggleTxt}>{c.isActive ? 'Active' : 'Off'}</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={scr.editBtn} onPress={() => openEdit(c)}>
-                    <Ionicons name="pencil-outline" size={16} color="#059669" />
-                  </TouchableOpacity>
-                  <TouchableOpacity style={scr.delBtn} onPress={() => remove(c)}>
-                    <Ionicons name="trash-outline" size={16} color="#e74c3c" />
-                  </TouchableOpacity>
+                  <View style={scr.textBtns}>
+                    <TouchableOpacity onPress={() => openEdit(c)} activeOpacity={0.6}>
+                      <Text style={scr.actionTxt}>Edit</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => remove(c)} activeOpacity={0.6}>
+                      <Text style={scr.actionTxt}>Delete</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               }
             />
@@ -821,7 +814,6 @@ export function AdminUsers({ navigation }) {
   }
 
   const activeCount = users.filter((u) => statusOf(u).on).length;
-
   return (
     <View style={scr.root}>
       <Header title="User Account Management" onBack={() => goBackSafe(navigation)} />
@@ -839,7 +831,7 @@ export function AdminUsers({ navigation }) {
                 key={u._id || i}
                 icon="person"
                 iconColor="#8e44ad"
-                iconBg="#f5eef8"
+                iconBg="transparent"
                 title={`${u.firstName || ''} ${u.lastName || ''}`.trim() || u.email}
                 subtitle={`${u.email} · Last login: ${timeAgo(u.lastLogin)}`}
                 right={
@@ -970,22 +962,6 @@ export function AdminHotlines({ navigation }) {
       },
     ]);
 
-  const toggle = (h) =>
-    Alert.alert('Toggle Status', h.name, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Save',
-        onPress: async () => {
-          try {
-            await updateHotline(h._id, { isActive: !h.isActive });
-            setList((p) => p.map((x) => (x._id === h._id ? { ...x, isActive: !h.isActive } : x)));
-          } catch {
-            Alert.alert('Error', 'Could not update status.');
-          }
-        },
-      },
-    ]);
-
   if (loading) {
     return (
       <View style={scr.root}>
@@ -1022,6 +998,62 @@ export function AdminHotlines({ navigation }) {
               title={h.name}
               subtitle={`${h.number}${h.description ? ` · ${h.description}` : ''}`}
               right={
+                <View style={scr.textBtns}>
+                  <TouchableOpacity onPress={() => openEdit(h)} activeOpacity={0.6}>
+                    <Text style={scr.actionTxt}>Edit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => remove(h)} activeOpacity={0.6}>
+                    <Text style={scr.actionTxt}>Delete</Text>
+                  </TouchableOpacity>
+                </View>
+              }
+            />
+          ))
+        )}
+      </ScrollView>
+
+      <EditSheet
+        visible={!!editing}
+        title="Edit Hotline"
+        saving={editSaving}
+        onClose={() => setEditing(null)}
+        onSave={saveEdit}
+        onChange={(key, value) => setEditing((p) => ({ ...p, [key]: value }))}
+        fields={[
+          { key: 'name', label: 'Name', value: editing?.name || '', placeholder: 'e.g. Red Cross Cebu' },
+          { key: 'number', label: 'Number', value: editing?.number || '', placeholder: 'e.g. 143', keyboardType: 'phone-pad' },
+          { key: 'description', label: 'Description', value: editing?.description || '', placeholder: 'Optional' },
+        ]}
+      />
+    </View>
+  );
+  return (
+    <View style={scr.root}>
+      <Header title="Emergency Hotlines" onBack={() => goBackSafe(navigation)} />
+
+      <View style={scr.formBox}>
+        <Text style={scr.formTitle}>Add One-Tap Emergency Hotline</Text>
+        <TextInput style={scr.input} placeholder="Name (e.g. Red Cross Cebu)" placeholderTextColor="#94a3b8" value={name} onChangeText={setName} />
+        <TextInput style={scr.input} placeholder="Number (e.g. 143 or 911)" placeholderTextColor="#94a3b8" value={number} onChangeText={setNumber} keyboardType="phone-pad" />
+        <TextInput style={scr.input} placeholder="Description (optional)" placeholderTextColor="#94a3b8" value={description} onChangeText={setDescription} />
+        <TouchableOpacity style={scr.addBtn} onPress={add} disabled={saving} activeOpacity={0.85}>
+          {saving ? <ActivityIndicator color="#fff" /> : <Text style={scr.addBtnTxt}>Save Hotline</Text>}
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView contentContainerStyle={scr.pad}>
+        {list.length === 0 ? (
+          <Text style={scr.empty}>No hotlines configured yet.</Text>
+        ) : (
+          list.map((h, i) => (
+            <Card
+              key={h._id || i}
+              icon="call"
+              iconColor="#e74c3c"
+              iconBg="#fdecea"
+              title={h.name}
+              subtitle={`${h.number}${h.description ? ` · ${h.description}` : ''}`}
+              right={
                 <View style={scr.rowBtns}>
                   <TouchableOpacity
                     style={[scr.toggleBtn, h.isActive ? scr.toggleOn : scr.toggleOff]}
@@ -1030,12 +1062,14 @@ export function AdminHotlines({ navigation }) {
                   >
                     <Text style={scr.toggleTxt}>{h.isActive ? 'Active' : 'Off'}</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={scr.editBtn} onPress={() => openEdit(h)}>
-                    <Ionicons name="pencil-outline" size={16} color="#059669" />
-                  </TouchableOpacity>
-                  <TouchableOpacity style={scr.delBtn} onPress={() => remove(h)}>
-                    <Ionicons name="trash-outline" size={16} color="#e74c3c" />
-                  </TouchableOpacity>
+                  <View style={scr.textBtns}>
+                    <TouchableOpacity onPress={() => openEdit(h)} activeOpacity={0.6}>
+                      <Text style={scr.actionTxt}>Edit</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => remove(h)} activeOpacity={0.6}>
+                      <Text style={scr.actionTxt}>Delete</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               }
             />
@@ -1063,6 +1097,8 @@ export function AdminHotlines({ navigation }) {
 // ════════════════════════════════════════════════════════════════════════════
 // 9. SYSTEM SETTINGS
 // ════════════════════════════════════════════════════════════════════════════
+const TOGGLEABLE_SETTINGS = ['enable_chatbot', 'enable_first_aid_guides', 'maintenance_mode'];
+
 export function AdminSettings({ navigation }) {
   const [settings, setSettings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1105,22 +1141,25 @@ export function AdminSettings({ navigation }) {
     );
   }
 
+  // Only the three settings the admin manages are shown.
+  const visible = settings.filter((s) => TOGGLEABLE_SETTINGS.includes(s.settingKey));
+
   return (
     <View style={scr.root}>
       <Header title="Global System Configurations" onBack={() => goBackSafe(navigation)} />
       <ScrollView contentContainerStyle={scr.pad}>
-        <Text style={scr.note}>Global parameters managed by system administrators</Text>
-        {settings.length === 0 ? (
+        <Text style={scr.note}>Enable or disable the chatbot, first aid guides, and maintenance mode</Text>
+        {visible.length === 0 ? (
           <Text style={scr.empty}>No system settings defined yet.</Text>
         ) : (
-          settings.map((sItem, i) => (
+          visible.map((sItem, i) => (
             <Card
               key={sItem._id || i}
               icon="settings"
               iconColor="#34495e"
-              iconBg="#ebedef"
+              iconBg="transparent"
               title={sItem.settingKey}
-              subtitle={`${sItem.description || 'Configuration parameter'}${sItem.value !== undefined && sItem.value !== null ? ` · Value: ${JSON.stringify(sItem.value)}` : ''}`}
+              subtitle={sItem.description || 'Configuration parameter'}
               right={
                 <TouchableOpacity
                   style={[scr.toggleBtn, sItem.isEnabled ? scr.toggleOn : scr.toggleOff]}
@@ -1139,6 +1178,7 @@ export function AdminSettings({ navigation }) {
 }
 
 const scr = StyleSheet.create({
+  actionTxt: { fontSize: 13, fontWeight: '700', color: '#4b5563' },
   root: { flex: 1, backgroundColor: '#f4f6f8' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   pad: { padding: 14 },
@@ -1159,6 +1199,9 @@ const scr = StyleSheet.create({
   },
 
   views: { fontSize: 12.5, fontWeight: '900', color: '#64748b' },
+
+  // Text-only Edit / Delete buttons
+  textBtns: { flexDirection: 'row', alignItems: 'center', gap: 14 },
 
   rowBtns: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   editBtn: { width: 34, height: 34, borderRadius: 9, backgroundColor: '#e9f7ef', justifyContent: 'center', alignItems: 'center' },

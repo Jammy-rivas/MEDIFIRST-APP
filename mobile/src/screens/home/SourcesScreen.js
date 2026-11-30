@@ -1,50 +1,91 @@
 import React from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
-  Linking, StatusBar, SafeAreaView, Platform,
+  Linking, Alert, StatusBar, SafeAreaView, Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 const SOURCES = [
   {
     category: 'CPR & Cardiac Arrest',
-    items: [{ title: 'How to Perform CPR on an Adult, Child, Baby', url: 'https://www.globalfirstaidcentre.org/cardiopulmonary-resuscitation/' }],
+    items: [
+      {
+        title: 'How to Perform CPR on an Adult, Child, Baby',
+        url: 'https://www.globalfirstaidcentre.org/cardiopulmonary-resuscitation/',
+      },
+    ],
   },
   {
     category: 'Choking',
-    items: [{ title: 'How to Help a Choking Victim', url: 'https://www.globalfirstaidcentre.org/foreign-body-airway-obstruction/' }],
+    items: [
+      {
+        title: 'How to Help a Choking Victim',
+        url: 'https://www.globalfirstaidcentre.org/foreign-body-airway-obstruction/',
+      },
+    ],
   },
   {
     category: 'Burns & Wounds',
-    items: [{ title: 'How to Treat a Burn', url: 'https://www.globalfirstaidcentre.org/burns/' }],
+    items: [
+      {
+        title: 'How to Treat a Burn',
+        url: 'https://www.globalfirstaidcentre.org/burns/',
+      },
+    ],
   },
   {
     category: 'Bleeding & Wounds',
-    items: [{ title: ' — How to Stop a Cut from Bleeding', url: 'https://www.globalfirstaidcentre.org/severe-bleeding/' }],
+    items: [
+      {
+        title: 'How to Stop a Cut from Bleeding',
+        url: 'https://www.globalfirstaidcentre.org/severe-bleeding/',
+      },
+    ],
   },
   {
     category: 'Fractures & Broken Bones',
-    items: [{ title: ' — How to Treat a Broken Foot', url: 'https://www.globalfirstaidcentre.org/fractures-sprains-and-strains/' }],
+    items: [
+      {
+        title: 'How to Treat a Broken Foot',
+        url: 'https://www.globalfirstaidcentre.org/fractures-sprains-and-strains/',
+      },
+    ],
   },
   {
     category: 'Seizures',
-    items: [{ title: ' — How to Help Someone Having a Seizure', url: 'https://www.globalfirstaidcentre.org/seizures/' }],
+    items: [
+      {
+        title: 'How to Help Someone Having a Seizure',
+        url: 'https://www.globalfirstaidcentre.org/seizures/',
+      },
+    ],
   },
   {
     category: 'Stroke',
-    items: [{ title: ' — How to Recognize a Stroke', url: 'https://www.globalfirstaidcentre.org/stroke/' }],
-  },
-  {
-    category: 'Heat Stroke',
-    items: [{ title: 'Red Cross — Extreme Heat Safety', url: '' }],
-  },
-  {
-    category: 'Poisoning',
-    items: [{ title: ' — How to Treat Poisoning', url: '' }],
+    items: [
+      {
+        title: 'How to Recognize a Stroke',
+        url: 'https://www.globalfirstaidcentre.org/stroke/',
+      },
+    ],
   },
 ];
 
 export default function SourcesScreen({ navigation }) {
+  const handleOpenLink = async (url) => {
+    if (!url) return;
+    try {
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
+        Alert.alert('Unable to Open Link', 'No browser is available to open this reference link.');
+      }
+    } catch {
+      Alert.alert('Error', 'Could not open the reference link.');
+    }
+  };
+
   return (
     <View style={s.container}>
       <StatusBar barStyle="light-content" backgroundColor="#e74c3c" translucent={true} />
@@ -52,14 +93,14 @@ export default function SourcesScreen({ navigation }) {
       <SafeAreaView edges={['top']} style={s.safeArea}>
         <View style={s.header}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <TouchableOpacity 
+            <TouchableOpacity
               onPress={() => {
                 if (navigation.canGoBack()) {
                   navigation.goBack();
                 } else {
                   navigation.navigate('Home');
                 }
-              }} 
+              }}
               activeOpacity={0.7}
               style={{ marginRight: 12, padding: 2 }}
             >
@@ -78,9 +119,15 @@ export default function SourcesScreen({ navigation }) {
             <View style={s.sectionHeader}>
               <Text style={s.sectionTitle}>{section.category}</Text>
             </View>
-            {section.items.map((item, idx) => (
-              <TouchableOpacity key={idx} style={s.sourceRow} onPress={() => Linking.openURL(item.url)} activeOpacity={0.75}>
+            {(section.items || []).map((item, idx) => (
+              <TouchableOpacity
+                key={`${section.category}-${idx}`}
+                style={s.sourceRow}
+                onPress={() => handleOpenLink(item.url)}
+                activeOpacity={0.75}
+              >
                 <Text style={s.sourceTitle}>{item.title}</Text>
+                <Ionicons name="open-outline" size={18} color="#e74c3c" />
               </TouchableOpacity>
             ))}
           </View>
@@ -107,20 +154,11 @@ const s = StyleSheet.create({
     paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 0) + 25 : 67,
     paddingBottom: 14,
   },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   headerTitle: {
     fontSize: 18,
     fontWeight: '900',
     color: '#fff',
     letterSpacing: 0.2,
-
   },
   scrollContent: {
     padding: 16,
@@ -155,13 +193,7 @@ const s = StyleSheet.create({
     shadowOpacity: 0.04,
     shadowRadius: 2,
     elevation: 1,
-  },
-  sourceRowLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 10,
-    flex: 1,
-    paddingRight: 8,
   },
   sourceTitle: {
     fontSize: 13,

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, TextInput,
   StatusBar, Platform, SafeAreaView, RefreshControl,
@@ -11,15 +11,12 @@ import { getAllGuides } from '../../api/firstAidApi';
 import FeatureDisabled from '../../components/FeatureDisabled';
 import { useAppSettings } from '../../utils/appSettings';
 import {
-  SERVER_CACHE_KEY, attachLocalImages, isDownloaded, readSavedGuides, syncMissingPictures,
+  SERVER_CACHE_KEY, attachLocalImages, isDownloaded, readSavedGuides,
 } from '../../utils/offlineGuides';
-import { LOCAL_GUIDES, normalizeCategory, normTitle, withBundledImages } from '../../data/guideCatalog';
+import { normalizeCategory } from '../../data/guideCatalog';
+import { mergeWithCatalog } from '../../data/guideMerge';
 
 export { LOCAL_GUIDES } from '../../data/guideCatalog';
-
-// Categories shown as a chooser (CPR and Choking). Server guides in these are not listed,
-// because the chooser uses the built-in age-group and blockage content.
-const CHOOSER_CATEGORIES = new Set(['cpr', 'choking']);
 
 const RED = '#e74c3c';
 const BORDER = '#e2e8f0';
@@ -40,19 +37,23 @@ const DEFAULT_ICON = 'medical';
 
 export default function GuidesListScreen({ navigation, route }) {
   const routeCategory = route.params?.category ?? null;
-  const [serverGuides, setServerGuides] = useState([]);
+
+  // The server list as saved or fetched, including hidden guides. Users see the merged version.
+  const [raw, setRaw] = useState([]);
+  const [guides, setGuides] = useState(() => mergeWithCatalog([]));
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
-  
+
   const { settings: appSettings, loaded: settingsLoaded } = useAppSettings();
+
+  // Reads the saved list first, so the guides show offline. Fetches the server list only when online.
   const loadGuides = useCallback(async () => {
     const cached = await readSavedGuides();
-    setServerGuides(await attachLocalImages(cached.map(withBundledImages)));
-
+    setRaw(cached);
     setDownloaded(await isDownloaded());
 
     let online = false;
@@ -68,12 +69,9 @@ export default function GuidesListScreen({ navigation, route }) {
       try {
         const data = await getAllGuides({});
         const list = (data?.guides || []).filter((g) => g && g.title);
-
         await AsyncStorage.setItem(SERVER_CACHE_KEY, JSON.stringify(list));
-        setServerGuides(await attachLocalImages(list.map(withBundledImages)));
+        setRaw(list);
         setOffline(false);
-
-        syncMissingPictures(list).catch(() => {});
       } catch {
         setOffline(true);
       }
@@ -89,20 +87,24 @@ export default function GuidesListScreen({ navigation, route }) {
     }, [loadGuides])
   );
 
-  // The 7 built-in guides, plus any server guide in another category.
-  // A server guide replaces the built-in one in its category, except CPR and Choking.
-  const allGuides = useMemo(() => {
-    const keptServer = serverGuides.filter((g) => !CHOOSER_CATEGORIES.has(normalizeCategory(g.category)));
-    const serverCats = new Set(keptServer.map((g) => normalizeCategory(g.category)));
-    const builtIn = LOCAL_GUIDES.filter((g) => !serverCats.has(normalizeCategory(g.category)));
-    return [...keptServer, ...builtIn];
-  }, [serverGuides]);
-  
+  // Merges the server copies with the built-in guides, then points saved pictures to the phone.
+  useEffect(() => {
+    let alive = true;
+    attachLocalImages(mergeWithCatalog(raw))
+      .then((list) => {
+        if (alive) setGuides(list);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [raw]);
+
   const displayGuides = useMemo(() => {
     const cat = routeCategory ? normalizeCategory(routeCategory) : null;
     const q = searchQuery.trim().toLowerCase();
 
-    return allGuides
+    return guides
       .filter((g) => !cat || normalizeCategory(g.category) === cat)
       .filter((g) => {
         if (!q) return true;
@@ -114,7 +116,7 @@ export default function GuidesListScreen({ navigation, route }) {
         );
       })
       .sort((a, b) => (a.title || '').localeCompare(b.title || ''));
-  }, [allGuides, routeCategory, searchQuery]);
+  }, [guides, routeCategory, searchQuery]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -130,12 +132,13 @@ export default function GuidesListScreen({ navigation, route }) {
     return (
       <TouchableOpacity
         style={styles.card}
-        onPress={() => navigation.navigate('GuideDetail', {
-          guideId: item._id,
-          title: item.title,
-          localGuide: item,
-          
-        })}
+        onPress={() =>
+          navigation.navigate('GuideDetail', {
+            guideId: item._id,
+            title: item.title,
+            localGuide: item,
+          })
+        }
         activeOpacity={0.75}
       >
         <View style={styles.cardRow}>
@@ -157,45 +160,46 @@ export default function GuidesListScreen({ navigation, route }) {
       </TouchableOpacity>
     );
   };
+
   if (settingsLoaded && appSettings.enable_first_aid_guides === false) {
-  return <FeatureDisabled title="First Aid Guides" navigation={navigation} />;
-}
+    return <FeatureDisabled title="First Aid Guides" navigation={navigation} />;
+  }
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="transparent" translucent={true} />
-         
+
       <SafeAreaView style={styles.appHeader}>
-  <View style={styles.hdrInner}>
-    <TouchableOpacity
-      onPress={() => {
-        if (navigation.canGoBack()) {
-          navigation.goBack();
-        } else {
-          navigation.navigate('Home');
-        }
-      }}
-      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-      activeOpacity={0.7}
-      style={styles.hdrIconBtn}
-    >
-      <Ionicons name="chevron-back" size={24} color="#fff" />
-    </TouchableOpacity>
+        <View style={styles.hdrInner}>
+          <TouchableOpacity
+            onPress={() => {
+              if (navigation.canGoBack()) {
+                navigation.goBack();
+              } else {
+                navigation.navigate('Home');
+              }
+            }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            activeOpacity={0.7}
+            style={styles.hdrIconBtn}
+          >
+            <Ionicons name="chevron-back" size={24} color="#fff" />
+          </TouchableOpacity>
 
-    <View style={{ flex: 1, marginLeft: 6 }}>
-      <Text style={styles.hdrTitle}>First Aid Guides</Text>
-      <Text style={styles.hdrSub}>Step-by-step first aid instructions</Text>
-    </View>
+          <View style={{ flex: 1, marginLeft: 6 }}>
+            <Text style={styles.hdrTitle}>First Aid Guides</Text>
+            <Text style={styles.hdrSub}>Step-by-step first aid instructions</Text>
+          </View>
 
-    <TouchableOpacity
-      onPress={() => navigation.navigate('Sources')}
-      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-      activeOpacity={0.7}
-      style={styles.hdrIconBtn}
-                                 >
-      <Ionicons name="document-text-outline" size={22} color="#fff" />
-         </TouchableOpacity>
-         </View>
+          <TouchableOpacity
+            onPress={() => navigation.navigate('Sources')}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            activeOpacity={0.7}
+            style={styles.hdrIconBtn}
+          >
+            <Ionicons name="document-text-outline" size={22} color="#fff" />
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
 
       {offline && (

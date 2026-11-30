@@ -6,8 +6,10 @@ export const SERVER_CACHE_KEY = 'medifirst_server_guides_cache';
 const DOWNLOADED_KEY = 'medifirst_offline_downloaded_v2';
 const IMG_DIR = `${FileSystem.documentDirectory}guide-images/`;
 const FALLBACK_BYTES_PER_PICTURE = 0.3 * 1024 * 1024;
+const TAG_HIDDEN = 'hidden';
 
 const isRemote = (v) => typeof v === 'string' && /^https?:\/\//.test(v);
+const isHidden = (g) => (g?.tags || []).includes(TAG_HIDDEN);
 
 const hashString = (str) => {
   let h = 5381;
@@ -37,29 +39,48 @@ export const readSavedGuides = async () => {
   }
 };
 
-export const attachLocalImages = async (guides) =>
+// Points each remote picture to the saved file on the phone, if it was downloaded.
+const localizeSteps = async (steps) =>
   Promise.all(
-    guides.map(async (g) => {
-      if (!Array.isArray(g.steps)) return g;
-      const steps = await Promise.all(
-        g.steps.map(async (st) => {
-          if (!isRemote(st.image)) return st;
-          const path = localPathFor(st.image);
-          const info = await FileSystem.getInfoAsync(path);
-          return info.exists ? { ...st, image: path } : st;
-        })
-      );
-      return { ...g, steps };
+    steps.map(async (st) => {
+      if (!isRemote(st.image)) return st;
+      const path = localPathFor(st.image);
+      const info = await FileSystem.getInfoAsync(path);
+      return info.exists ? { ...st, image: path } : st;
     })
   );
 
-// Every server picture URL in the guides (normal steps and any age-group steps).
+// Works on normal guides and on CPR/Choking guides with options.
+export const attachLocalImages = async (guides) =>
+  Promise.all(
+    (guides || []).map(async (g) => {
+      const out = { ...g };
+      if (Array.isArray(g.steps)) out.steps = await localizeSteps(g.steps);
+      if (Array.isArray(g.variants)) {
+        out.variants = await Promise.all(
+          g.variants.map(async (v) => ({
+            ...v,
+            steps: Array.isArray(v.steps) ? await localizeSteps(v.steps) : v.steps,
+          }))
+        );
+      }
+      return out;
+    })
+  );
+
+const stepsOf = (g) => [
+  ...(g.steps || []),
+  ...((g.variants || []).flatMap((v) => v.steps || [])),
+  ...(g.cprModes ? Object.values(g.cprModes).flatMap((m) => m?.steps || []) : []),
+];
+
+// Hidden guides are never downloaded.
+export const visibleOnly = (guides) => (guides || []).filter((g) => g && !isHidden(g));
+
+// Every server picture URL in the visible guides.
 export const collectPictureUrls = (guides) => {
-  const steps = guides.flatMap((g) => [
-    ...(g.steps || []),
-    ...(g.cprModes ? Object.values(g.cprModes).flatMap((m) => m?.steps || []) : []),
-  ]);
-  return [...new Set(steps.map((s) => s.image).filter(isRemote))];
+  const urls = visibleOnly(guides).flatMap(stepsOf).map((s) => s.image).filter(isRemote);
+  return [...new Set(urls)];
 };
 
 // Pictures from the list that are not saved on this phone yet.
@@ -75,7 +96,7 @@ export const missingUrls = async (urls) => {
 // Device-level: true once pictures were downloaded on this phone.
 export const isDownloaded = async () => !!(await AsyncStorage.getItem(DOWNLOADED_KEY));
 
-// Per-account: true once this account has answered the prompt (Got it, or a finished download).
+// Per-account: true once this account has answered the prompt.
 const promptKey = (accountKey) => `medifirst_prompt_done_v1_${accountKey || 'guest'}`;
 
 export const isPromptDone = async (accountKey) =>
@@ -94,6 +115,7 @@ const headSize = async (url) => {
   }
 };
 
+// Estimated download size in MB for the pictures that are not saved yet.
 export const estimateMB = async (urls) => {
   if (!urls.length) return 0;
   const sizes = await Promise.all(urls.map(headSize));
@@ -161,13 +183,13 @@ const fetchMissing = async (urls, onProgress) => {
   return { total: urls.length, failed, firstError, totalBytes, doneBytes };
 };
 
-// Runs after a download: fetches any new pictures in the background.
+// Kept for compatibility. Nothing calls this on screen load anymore.
 export const syncMissingPictures = async (guides) => {
   if (!(await isDownloaded())) return null;
   return fetchMissing(collectPictureUrls(guides));
 };
 
-// Called when the user taps Download. Marks the phone only if every picture was saved.
+// Called only when the user taps Download. Saves the guides, then their pictures.
 export const downloadGuides = async (guides, onProgress) => {
   await AsyncStorage.setItem(SERVER_CACHE_KEY, JSON.stringify(guides));
   const res = await fetchMissing(collectPictureUrls(guides), onProgress);

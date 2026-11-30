@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
-  ScrollView, SafeAreaView, StatusBar, Platform, Image
+  ScrollView, SafeAreaView, StatusBar, Platform, Image, ActivityIndicator
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -21,8 +21,17 @@ function ProfileMenu() {
     handleLogout, pickPhoto
   } = useProfile();
 
+  // Shows a spinner while the profile loads, instead of a blank screen.
   if (loading) {
-    return null;
+    return (
+      <View style={s.root}>
+        <StatusBar barStyle="light-content" backgroundColor="#e74c3c" />
+        <View style={s.center}>
+          <ActivityIndicator size="large" color="#e74c3c" />
+          <Text style={s.loadingText}>Loading your profile…</Text>
+        </View>
+      </View>
+    );
   }
 
   return (
@@ -40,7 +49,7 @@ function ProfileMenu() {
                 <Image source={{ uri: profileImage }} style={s.avatarImg} />
               ) : (
                 <View style={s.avatarFallback}>
-                  <Ionicons name="person" size={44} color="#fff" />
+                  <Ionicons name="person" size={56} color="#fff" />
                 </View>
               )}
               <View style={s.cameraPin}>
@@ -54,7 +63,7 @@ function ProfileMenu() {
           </View>
 
           <TouchableOpacity style={s.hdrSignOutBtn} onPress={handleLogout} activeOpacity={0.8}>
-            <Ionicons name="log-out-outline" size={26} color="#fff" />
+            <Ionicons name="log-out-outline" size={30} color="#fff" />
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -113,8 +122,8 @@ const s = StyleSheet.create({
   centerContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', marginLeft: 40, marginRight: -10 },
 
   avatarWrap:     { position: 'relative' },
-  avatarImg:      { width: 88, height: 88, borderRadius: 44, borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)' },
-  avatarFallback: { width: 88, height: 88, borderRadius: 44, backgroundColor: '#e74c3c', justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#fff' },
+  avatarImg:      { width: 88, height: 88, borderRadius: 44, borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)', overflow: 'hidden', resizeMode: 'cover' },
+  avatarFallback: { width: 88, height: 88, borderRadius: 44, backgroundColor: '#e74c3c', justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#fff', overflow: 'hidden' },
   cameraPin:      { position: 'absolute', bottom: 2, right: 2, width: 22, height: 22, borderRadius: 13, backgroundColor: '#27ae60', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#e74c3c' },
 
   hdrMeta:       { flex: 1 },
@@ -148,108 +157,6 @@ const s = StyleSheet.create({
   rowText:     { flex: 1 },
   rowTitle:    { fontSize: 15, fontWeight: '900', color: '#0f172a', letterSpacing: 0.2 },
   rowSub:      { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18 },
-
-  downloadCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-    marginTop: 12
-  },
-  downloadIcon:         { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  downloadTitle:        { fontSize: 15, fontWeight: '900', color: '#0f172a', marginBottom: 2, letterSpacing: 0.2 },
-  downloadSub:          { fontSize: 13, color: '#0f172a', fontWeight: '500', lineHeight: 18 },
-  downloadProgressWrap: { height: 4, backgroundColor: '#f0e6fc', borderRadius: 2, marginTop: 6, overflow: 'hidden' },
-  downloadProgressFill: { height: 4, backgroundColor: '#8e44ad', borderRadius: 2 },
-  downloadBtnPill:      { borderRadius: 8, paddingHorizontal: 11, paddingVertical: 6 },
-  downloadBtnTxt:       { fontSize: 11, fontWeight: '700', letterSpacing: 0.3 },
-
-  bottomPromptContainer: {
-    position: 'absolute',
-    bottom: 12,
-    left: 14,
-    right: 14,
-    zIndex: 9999,
-    elevation: 10,
-  },
-  bottomPromptCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    padding: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 6,
-  },
-  bottomPromptHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    marginBottom: 12,
-  },
-  bottomPromptIconWrap: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 2,
-  },
-  bottomPromptTextWrap: { flex: 1 },
-  bottomPromptTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 3,
-  },
-  bottomPromptDesc: {
-    fontSize: 12,
-    color: '#64748b',
-    lineHeight: 17,
-  },
-  bottomPromptActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    gap: 10,
-  },
-  bottomPromptSkipBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    backgroundColor: '#ffffff',
-  },
-  bottomPromptSkipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  bottomPromptDownloadBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 18,
-    borderRadius: 8,
-    backgroundColor: '#0f172a',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 80,
-  },
-  bottomPromptDownloadBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#ffffff',
-  },
 });
 
 // Header used by the profile sub-screens (Contacts, Medical, History, Settings).

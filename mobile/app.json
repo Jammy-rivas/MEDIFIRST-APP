@@ -1,54 +1,54 @@
 {
   "expo": {
     "name": "MediFirst",
-    "slug": "medifirst-mobile",
+    "slug": "medifirst",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/logo2.png",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
-
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
-
-    "icon": "../assets/logo2.png",
     "splash": {
-      "image": "../assets/logo2.png",
+      "image": "./assets/logo2.png",
       "resizeMode": "contain",
-      "backgroundColor": "#f3f4f6"
+      "backgroundColor": "#ffffff"
     },
-
-    "assetBundlePatterns": [
-      "**/*"
-    ],
-
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.medifirst.app"
-    },
-
-    "android": {
-      "package": "com.medifirst.app",
-      "adaptiveIcon": {
-        "backgroundColor": "#f3f4f6"
-      },
-      "permissions": [
-        "ACCESS_FINE_LOCATION",
-        "ACCESS_COARSE_LOCATION",
-        "ACCESS_BACKGROUND_LOCATION",
-        "ACCESS NOTIFICATIONS",
-        "CAMERA"
-      ]
-    },
-
     "plugins": [
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow MediFirst to use your location for emergency services."
+          "locationWhenInUsePermission": "MediFirst uses your location to find nearby hospitals and share your location with your emergency contacts."
         }
       ],
-      "expo-video"
-    ]
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "MediFirst needs access to your photos to set a profile picture."
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ],
+    "android": {
+      "package": "com.medifirst.app",
+      "versionCode": 1,
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-foreground.png",
+        "backgroundColor": "#ffffff"
+      }
+    },
+    "extra": {
+      "eas": {
+        "projectId": ""
+      }
+    }
   }
 }

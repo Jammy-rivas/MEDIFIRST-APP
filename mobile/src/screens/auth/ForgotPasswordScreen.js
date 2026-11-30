@@ -261,18 +261,12 @@ export default function ForgotPasswordScreen({ navigation }) {
           {/* ── STEP 3: SUCCESS ── */}
           {step === 3 && (
             <View style={styles.successWrap}>
-              <View style={styles.successIcon}>
-                <Ionicons name="checkmark" size={40} color="#fff" />
-              </View>
-              <Text style={styles.successTitle}>Password Updated!</Text>
+              <Ionicons name="checkmark-circle" size={56} color="#27ae60" />
+              <Text style={styles.successTitle}>Password Updated</Text>
               <Text style={styles.successSub}>Sign in with your new password to continue.</Text>
 
-              <TouchableOpacity
-                style={[styles.primaryBtn, { marginTop: 24 }]}
-                onPress={() => navigation.navigate('Login')}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.primaryBtnText}>Go to Sign In</Text>
+              <TouchableOpacity onPress={() => navigation.navigate('Login')} activeOpacity={0.7} style={styles.successLink}>
+                <Text style={styles.successLinkText}>Go to Sign In</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -343,8 +337,15 @@ const styles = StyleSheet.create({
   backBtn:     { alignItems: 'center', paddingVertical: 12 },
   backBtnText: { fontSize: 14, color: '#888', fontWeight: '600' },
 
-  successWrap:  { alignItems: 'center', paddingTop: 16 },
-  successIcon:  { width: 74, height: 74, borderRadius: 37, backgroundColor: '#27ae60', justifyContent: 'center', alignItems: 'center', marginBottom: 18 },
-  successTitle: { fontSize: 20, fontWeight: '900', color: '#0f172a', marginBottom: 6, letterSpacing: 0.2 },
-  successSub:   { fontSize: 13, color: '#888', textAlign: 'center', lineHeight: 19 },
+  successWrap: { alignItems: 'center', paddingVertical: 16, width: '100%' },
+  successIcon: {
+    width: 72, height: 72, borderRadius: 36,
+    backgroundColor: '#e8f8ef',
+    justifyContent: 'center', alignItems: 'center', marginBottom: 16,
+  },
+  successWrap: { alignItems: 'center', paddingVertical: 16, width: '100%' },
+  successTitle: { fontSize: 18, fontWeight: '900', color: '#0f172a', marginTop: 12, marginBottom: 6 },
+  successSub: { fontSize: 13, color: '#64748b', textAlign: 'center', lineHeight: 19 },
+  successLink: { marginTop: 20, paddingVertical: 8 },
+  successLinkText: { fontSize: 14, fontWeight: '800', color: '#e74c3c' },
 });

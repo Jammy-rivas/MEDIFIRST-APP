@@ -1,45 +1,69 @@
 import React from 'react';
-import { View, Text, ScrollView, Modal, SafeAreaView, Image } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { View, Text, ScrollView, Modal, SafeAreaView } from 'react-native';
 import ModalHeader from './ModalHeader';
 
+const FEATURES = [
+  ['First Aid Guides', 'Step-by-step guides with images and videos for emergencies such as CPR, choking, bleeding, burns, fractures, seizure, and stroke.'],
+  ['Offline Access', 'Download the guides once and use them without an internet connection.'],
+  ['AI Chatbot', 'Ask first aid questions and get guidance right away. You can start a new chat and open your chat history.'],
+  ['Hospital Locator', 'With your location on, see nearby hospitals with their name, address, and phone number, and open directions in Google Maps.'],
+  ['One-Tap Emergency Calls', 'Call emergency hotlines and your emergency contacts with one tap.'],
+  ['Emergency Contacts and Medical Profile', 'Save your emergency contacts, blood type, allergies, medical conditions, and emergency notes.'],
+  ['Location Sharing', 'Send your GPS location by SMS to your emergency contacts.'],
+];
+
+const Heading = ({ children }) => (
+  <Text style={{ fontSize: 15, fontWeight: '800', color: '#1a1a2e', marginTop: 22, marginBottom: 8 }}>{children}</Text>
+);
+const Body = ({ children }) => (
+  <Text style={{ fontSize: 13, color: '#555', lineHeight: 20 }}>{children}</Text>
+);
+
 export default function AboutModal({ visible, onClose }) {
-  // Match colors from UserHomeScreen QUICK_TOOLS and GuestHomeScreen
-  const features = [
-    { icon: 'medical',       title: 'First Aid Guides',   desc: 'Step-by-step emergency protocols', color: '#e74c3c', bg: '#fdecea' },
-    { icon: 'chatbubbles',   title: 'AI Assistant',       desc: 'Instant first aid answers',        color: '#16a085', bg: '#e8f8f5' },
-    { icon: 'location',      title: 'Hospital Locator',   desc: 'Find nearby emergency care',       color: '#27ae60', bg: '#e9f7ef' },
-    { icon: 'call',          title: 'Emergency Hotlines', desc: 'One-tap 911 and crisis lines',     color: '#e74c3c', bg: '#fdecea' },
-    { icon: 'people',        title: 'Emergency Contacts', desc: 'Save and call contacts fast',      color: '#2980b9', bg: '#e8f4fb' },
-    { icon: 'person-circle', title: 'Medical Profile',    desc: 'Blood type, allergies and conditions', color: '#8e44ad', bg: '#f5eef8' },
-    { icon: 'send',          title: 'GPS Location Share', desc: 'SMS your location to contacts',    color: '#27ae60', bg: '#e9f7ef' },
-    { icon: 'play-circle',   title: 'Video Tutorials',    desc: 'Watch first aid demonstrations',   color: '#16a085', bg: '#eefaf8' },
-  ];
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
         <ModalHeader title="About MediFirst" onClose={onClose} />
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
-          <View style={{ alignItems: 'center', paddingVertical: 24 }}>
-            <Image source={require('../../../../assets/logo2.png')} style={{ width: 100, height: 100, marginBottom: 14 }} resizeMode="contain" />
+          <View style={{ alignItems: 'center', paddingVertical: 20 }}>
             <Text style={{ fontSize: 26, fontWeight: '900', color: '#1a1a2e' }}>MediFirst</Text>
             <Text style={{ fontSize: 12, color: '#e74c3c', fontWeight: '700', marginTop: 4 }}>First Aid & Emergency Assistant</Text>
             <Text style={{ fontSize: 11, color: '#bbb', marginTop: 4 }}>Version 1.0.0</Text>
           </View>
-          <View style={{ height: 1, backgroundColor: '#f0f0f0', marginBottom: 20 }} />
-          <Text style={{ fontSize: 15, fontWeight: '800', color: '#1a1a2e', marginBottom: 14 }}>Key Features</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-            {features.map((f, i) => (
-              <View key={i} style={{ width: '46%', backgroundColor: f.bg, borderRadius: 14, padding: 14, alignItems: 'flex-start' }}>
-                <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: f.color + '22', justifyContent: 'center', alignItems: 'center', marginBottom: 10 }}>
-                  <Ionicons name={f.icon} size={20} color={f.color} />
-                </View>
-                <Text style={{ fontSize: 13, fontWeight: '800', color: '#1a1a2e' }}>{f.title}</Text>
-                <Text style={{ fontSize: 11, color: '#777', marginTop: 3, lineHeight: 16 }}>{f.desc}</Text>
-              </View>
-            ))}
-          </View>
-          <Text style={{ fontSize: 11, color: '#ccc', textAlign: 'center', marginTop: 24 }}>MediFirst v1.0.0 — © 2026 All rights reserved.</Text>
+          <View style={{ height: 1, backgroundColor: '#f0f0f0' }} />
+
+          <Heading>What is MediFirst?</Heading>
+          <Body>
+            MediFirst is a mobile application that provides first aid assistance by using AI chatbot technology to support users in real-time medical-related traumatic scenarios.
+          </Body>
+
+          <Heading>Why we built it</Heading>
+          <Body>
+            In an emergency, every second counts. Many first aid apps need an internet connection, use complex medical terms, or do not give instant help. MediFirst brings first aid guides, an AI chatbot, offline access, and emergency tools together in one app.
+          </Body>
+
+          <Heading>What it does</Heading>
+          {FEATURES.map(([title, desc]) => (
+            <Text key={title} style={{ fontSize: 13, color: '#555', lineHeight: 20, marginBottom: 8 }}>
+              <Text style={{ fontWeight: '800', color: '#1a1a2e' }}>{title}: </Text>
+              {desc}
+            </Text>
+          ))}
+
+          <Heading>Who can use it</Heading>
+          <Body>
+            Guests can use the first aid guides, offline download, hospital locator, one-tap emergency calls, and notifications without an account. Creating an account unlocks the AI chatbot, emergency contacts, medical profile, and location sharing.
+          </Body>
+
+          <Heading>Please note</Heading>
+          <Body>
+            MediFirst gives basic first aid guidance and does not replace professional medical care. In a serious emergency, call your local emergency number right away.
+          </Body>
+
+          <Heading>Developed by</Heading>
+          <Body>Jammy Rivas, Eljei Nudalo, Kyle Olarte, and Paulo Serrado</Body>
+
+          <Text style={{ fontSize: 11, color: '#ccc', textAlign: 'center', marginTop: 28 }}>MediFirst v1.0.0 — © 2026 All rights reserved.</Text>
         </ScrollView>
       </SafeAreaView>
     </Modal>

@@ -2,9 +2,8 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
   ScrollView, Alert, Linking, Image,
-  Platform, SafeAreaView, StatusBar, ActivityIndicator, Modal,
+  Platform, SafeAreaView, StatusBar, Modal,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSelector, useDispatch } from 'react-redux';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,7 +17,6 @@ import { reportEvent } from '../../utils/activityReporter';
 const cleanNumber = (n) => String(n || '').replace(/[\s\-().]/g, '');
 
 // Builds an accurate subtitle from the user's saved emergency contacts.
-// Same helper as EmergencyScreen. TIP: move it into src/utils/ and import it in both screens.
 const getNotifySubtitle = (contacts, isGuest) => {
   if (isGuest) return 'Sign in and add emergency contacts to use this';
   if (!contacts || contacts.length === 0) {
@@ -68,8 +66,6 @@ export default function UserHomeScreen({ navigation }) {
   const firstName = user?.firstName || null;
 
   const [locating, setLocating] = useState(false);
-  const [promptVisible, setPromptVisible] = useState(false);
-  const [downloading, setDownloading] = useState(false);
   const [notifyVisible, setNotifyVisible] = useState(false);
   const [notifyList, setNotifyList] = useState([]);
   const [notifyMsg, setNotifyMsg] = useState('');
@@ -99,56 +95,20 @@ export default function UserHomeScreen({ navigation }) {
     }, [loadContacts])
   );
 
+  // Asks for location permission when the app opens (used by Nearby Hospitals and Notify My Contacts).
   useEffect(() => {
-    let mounted = true;
-    const checkGuidePrompt = async () => {
+    (async () => {
       try {
-        try {
-          const perm = await Location.getForegroundPermissionsAsync();
-          if (perm.status !== 'granted' && perm.canAskAgain) {
-            await Location.requestForegroundPermissionsAsync();
-          }
-        } catch (_) {}
-
-        const [downloaded, dismissed] = await Promise.all([
-          AsyncStorage.getItem('medifirst_guides_downloaded'),
-          AsyncStorage.getItem('medifirst_first_launch_done'),
-        ]);
-        if (mounted && downloaded !== 'true' && dismissed !== 'true') {
-          setTimeout(() => {
-            if (mounted) setPromptVisible(true);
-          }, 600);
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.status !== 'granted' && perm.canAskAgain) {
+          await Location.requestForegroundPermissionsAsync();
         }
       } catch (_) {}
-    };
-    checkGuidePrompt();
-    return () => { mounted = false; };
+    })();
   }, []);
 
   // Dials, then saves the call only if the user confirms it was made.
   const dialAndLog = useCallLogger({ canLog: !isGuest, source: 'home' });
-
-  const handleDownloadGuides = async () => {
-    setDownloading(true);
-    try {
-      for (let i = 1; i <= 9; i++) {
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      await AsyncStorage.setItem('medifirst_guides_downloaded', 'true');
-      await AsyncStorage.setItem('medifirst_first_launch_done', 'true');
-      setPromptVisible(false);
-    } catch (_) {
-    } finally {
-      setDownloading(false);
-    }
-  };
-
-  const dismissPrompt = async () => {
-    setPromptVisible(false);
-    try {
-      await AsyncStorage.setItem('medifirst_first_launch_done', 'true');
-    } catch (_) {}
-  };
 
   const handleToolPress = (action) => {
     switch (action) {
@@ -213,12 +173,11 @@ export default function UserHomeScreen({ navigation }) {
   };
 
   // Opens the messages app for one contact.
-  // Events are only reported when the messages app actually opened.
+  // The event is only logged when the messages app actually opened.
   const sendTo = async (contact) => {
     const opened = await openSms(cleanNumber(contact.phoneNumber), notifyMsg);
     if (opened) {
       reportEvent('emergency_sms_opened');
-      reportEvent('report_submitted');
     } else {
       Alert.alert('Could not open messages', 'Your phone could not open the messages app.');
     }
@@ -230,7 +189,7 @@ export default function UserHomeScreen({ navigation }) {
 
       <ScrollView
         style={styles.container}
-        contentContainerStyle={[styles.contentContainer, promptVisible && { paddingBottom: 130 }]}
+        contentContainerStyle={styles.contentContainer}
         showsVerticalScrollIndicator={false}
         stickyHeaderIndices={[0]}
       >
@@ -253,14 +212,23 @@ export default function UserHomeScreen({ navigation }) {
                 <Text style={styles.hdrSub}>First Aid Assistant</Text>
               </View>
             </View>
-            <TouchableOpacity
-              style={styles.hdrIconBtn}
-              onPress={handleOpenNotifications}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="notifications-outline" size={30} color="#fff" />
-              {unreadCount > 0 && <View style={styles.hdrBadgeDot} />}
-            </TouchableOpacity>
+            <View style={styles.hdrRightGroup}>
+              <TouchableOpacity
+                style={styles.hdrIconBtn}
+                onPress={handleOpenNotifications}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="notifications-outline" size={30} color="#fff" />
+                {unreadCount > 0 && <View style={styles.hdrBadgeDot} />}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.hdrIconBtn}
+                onPress={handleLogout}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="log-out-outline" size={30} color="#fff" />
+              </TouchableOpacity>
+            </View>
           </View>
           <View style={styles.hdrStrip}>
             <Text style={styles.hdrStripText}>
@@ -361,48 +329,12 @@ export default function UserHomeScreen({ navigation }) {
 
       {/* ══ FLOATING CHAT BUBBLE ══ */}
       <TouchableOpacity
-        style={[styles.floatingBtn, promptVisible && { bottom: 130 }]}
+        style={styles.floatingBtn}
         onPress={() => navigation.navigate('Chatbot')}
         activeOpacity={0.85}
       >
         <Ionicons name="chatbubbles" size={26} color="#fff" />
       </TouchableOpacity>
-
-      {/* Offline Guides Download Banner */}
-      {promptVisible && (
-        <View style={styles.bottomPromptContainer}>
-          <View style={styles.bottomPromptCard}>
-            <View style={styles.bottomPromptHeader}>
-              <View style={styles.bottomPromptIconWrap}>
-                <Ionicons name="cloud-download-outline" size={20} color="#1e293b" />
-              </View>
-              <View style={styles.bottomPromptTextWrap}>
-                <Text style={styles.bottomPromptTitle}>Download First Aid Guides</Text>
-                <Text style={styles.bottomPromptDesc}>
-                  Download the guides so you always have access to First Aid information without internet.
-                </Text>
-              </View>
-            </View>
-            <View style={styles.bottomPromptActions}>
-              <TouchableOpacity style={styles.bottomPromptSkipBtn} onPress={dismissPrompt} activeOpacity={0.7}>
-                <Text style={styles.bottomPromptSkipText}>No thanks</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.bottomPromptDownloadBtn}
-                onPress={handleDownloadGuides}
-                activeOpacity={0.85}
-                disabled={downloading}
-              >
-                {downloading ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Text style={styles.bottomPromptDownloadBtnText}>Download</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      )}
 
       {/* ══ CONTACT PICKER (one Send button per contact) ══ */}
       <Modal visible={notifyVisible} transparent animationType="slide" onRequestClose={() => setNotifyVisible(false)}>
@@ -464,6 +396,7 @@ const styles = StyleSheet.create({
   hdrSub: { fontSize: 13, color: 'rgba(255,255,255,0.75)', marginTop: 0, fontStyle: 'italic' },
   hdrIconBtn: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center', position: 'relative' },
   hdrBadgeDot: { position: 'absolute', top: 10, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' },
+  hdrRightGroup: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   hdrStrip: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: 'rgba(0,0,0,0.12)', paddingHorizontal: 16, paddingVertical: 8 },
   hdrStripText: { fontSize: 15, color: 'rgba(255,255,255,0.88)', fontWeight: '700', flex: 1 },
 
@@ -524,22 +457,4 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.5,
     shadowRadius: 8,
   },
-  bottomPromptContainer: { position: 'absolute', bottom: 12, left: 14, right: 14, zIndex: 9999, elevation: 10 },
-  bottomPromptCard: {
-    backgroundColor: '#ffffff', borderRadius: 14, borderWidth: 1, borderColor: '#e2e8f0', padding: 14,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 6,
-  },
-  bottomPromptHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 12 },
-  bottomPromptIconWrap: { width: 36, height: 36, borderRadius: 8, backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center', marginTop: 2 },
-  bottomPromptTextWrap: { flex: 1 },
-  bottomPromptTitle: { fontSize: 14, fontWeight: '700', color: '#0f172a', marginBottom: 3 },
-  bottomPromptDesc: { fontSize: 12, color: '#64748b', lineHeight: 17 },
-  bottomPromptActions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10 },
-  bottomPromptSkipBtn: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#ffffff' },
-  bottomPromptSkipText: { fontSize: 12, fontWeight: '600', color: '#64748b' },
-  bottomPromptDownloadBtn: {
-    paddingVertical: 8, paddingHorizontal: 18, borderRadius: 8, backgroundColor: '#0f172a',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 80,
-  },
-  bottomPromptDownloadBtnText: { fontSize: 12, fontWeight: '700', color: '#ffffff' },
 });

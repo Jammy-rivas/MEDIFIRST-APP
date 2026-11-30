@@ -1,8 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// ── Change this one line ─────────────────────────────────────────────────────
-// Local Wi-Fi testing: your computer's IPv4 address from `ipconfig`.
-// Railway (APK or anywhere): your Railway URL, for example https://your-app.up.railway.app
+// URL 
 const SERVER_URL = 'http://192.168.1.33:5000';
 
 const API_BASE_URL = `${SERVER_URL}/api`;
