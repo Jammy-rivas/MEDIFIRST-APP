@@ -133,8 +133,8 @@ const CPR_VARIANTS = [
 ];
 
 const CHOKING_VARIANTS = [
-  { _id: 'local_choking_complete', title: 'Choking — Complete Obstruction', variantLabel: 'Complete Obstruction', ageNote: 'Cannot breathe, speak, or cough', description: 'Complete airway blockage. Act immediately with the Heimlich maneuver.', category: 'choking', severity: 'critical', isOfflineAvailable: true, steps: CHOKING_COMPLETE_STEPS },
-  { _id: 'local_choking_partial', title: 'Choking — Partial Obstruction', variantLabel: 'Partial Obstruction', ageNote: 'Can still cough', description: 'Partial airway blockage. Encourage coughing and watch closely.', category: 'choking', severity: 'high', isOfflineAvailable: true, steps: CHOKING_PARTIAL_STEPS },
+  { _id: 'local_choking_complete', title: 'Choking — Adult & Child', variantLabel: 'Choking — Adult & Child', ageNote: 'Cannot breathe, speak, or cough', description: 'Complete airway blockage. Act immediately with the Heimlich maneuver.', category: 'choking', severity: 'critical', isOfflineAvailable: true, steps: CHOKING_COMPLETE_STEPS },
+  { _id: 'local_choking_partial', title: 'Choking — Partial Obstruction', variantLabel: 'Choking - Baby', ageNote: 'Can still cough', description: 'Partial airway blockage. Encourage coughing and watch closely.', category: 'choking', severity: 'high', isOfflineAvailable: true, steps: CHOKING_PARTIAL_STEPS },
 ];
 
 // The 7 guides shown in the list. CPR and Choking open a chooser.

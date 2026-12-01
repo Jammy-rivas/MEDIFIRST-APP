@@ -5,10 +5,7 @@ const SystemSetting = require('../src/models/SystemSetting');
 // Default settings the admin can toggle. Existing settings are left unchanged.
 const DEFAULTS = [
   { settingKey: 'enable_chatbot', description: 'Show the AI chatbot to users', isEnabled: true },
-  { settingKey: 'enable_hospital_locator', description: 'Show the hospital locator', isEnabled: true },
   { settingKey: 'enable_first_aid_guides', description: 'Show the first aid guides', isEnabled: true },
-  { settingKey: 'enable_emergency_sms', description: 'Allow SMS alerts to emergency contacts', isEnabled: true },
-  { settingKey: 'enable_gps_sharing', description: 'Allow GPS location sharing', isEnabled: true },
   { settingKey: 'maintenance_mode', description: 'Show a maintenance message to users', isEnabled: false },
 ];
 
