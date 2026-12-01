@@ -43,7 +43,7 @@ const authSlice = createSlice({
     error: null,
   },
   reducers: {
-    // Logout action
+    // Logout: clears the session and the stored login on the phone
     logout: (state) => {
       state.user = null;
       state.token = null;
@@ -54,13 +54,13 @@ const authSlice = createSlice({
       AsyncStorage.removeItem('user');
       AsyncStorage.removeItem('isGuest');
     },
-    
+
     // Set which screen AuthNavigator should open first (e.g. 'Register' from guest)
     setAuthInitialRoute: (state, action) => {
       state.authInitialRoute = action.payload || 'Login';
     },
-    
-    // Guest mode action - THIS IS THE FIX
+
+    // Guest mode
     setGuestMode: (state) => {
       state.isGuest = true;
       state.isAuthenticated = true;
@@ -69,7 +69,7 @@ const authSlice = createSlice({
       state.error = null;
       AsyncStorage.setItem('isGuest', 'true');
     },
-    
+
     // Clear error
     clearError: (state) => {
       state.error = null;
@@ -77,7 +77,6 @@ const authSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      // Login cases
       .addCase(login.pending, (state) => {
         state.loading = true;
         state.error = null;
@@ -94,7 +93,6 @@ const authSlice = createSlice({
         state.loading = false;
         state.error = action.payload;
       })
-      // Register cases
       .addCase(registerUser.pending, (state) => {
         state.loading = true;
         state.error = null;
@@ -114,8 +112,6 @@ const authSlice = createSlice({
   },
 });
 
-// IMPORTANT: Export all actions
 export const { logout, setGuestMode, clearError, setAuthInitialRoute } = authSlice.actions;
 
-// Export reducer
 export default authSlice.reducer;

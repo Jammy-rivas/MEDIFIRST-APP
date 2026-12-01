@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const User = require('../models/User');
 
 const authMiddleware = async (req, res, next) => {
   try {
@@ -8,6 +9,13 @@ const authMiddleware = async (req, res, next) => {
     }
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    // The account must still exist and be active.
+    const user = await User.findById(decoded.userId).select('_id isActive');
+    if (!user || user.isActive === false) {
+      return res.status(401).json({ success: false, message: 'Account no longer exists. Please login again.' });
+    }
+
     req.userId = decoded.userId;
     next();
   } catch (error) {

@@ -396,14 +396,12 @@ export default function HospitalLocatorScreen() {
       activeOpacity={0.85}
     >
       <View style={styles.cardTop}>
-        <View style={styles.iconCircle}>
-          <MaterialCommunityIcons name="hospital-marker" size={20} color={C.gray} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.cardName} numberOfLines={2}>{item.name}</Text>
-          <View style={styles.badgeRow}>
-            <Text style={[styles.distText, item.distanceMeters == null && { color: C.muted }]}>
-              {formatDistance(item.distanceMeters)}
+  <Ionicons name="business" size={22} color="green" style={{ marginRight: 10 }} />
+  <View style={{ flex: 1 }}>
+    <Text style={styles.cardName} numberOfLines={2}>{item.name}</Text>
+       <View style={styles.badgeRow}>
+         <Text style={[styles.distText, item.distanceMeters == null && { color: C.muted }]}>
+           {formatDistance(item.distanceMeters)}
             </Text>
             {item.isVerified && (
               <View style={styles.tagPill}>

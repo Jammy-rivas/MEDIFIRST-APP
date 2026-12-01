@@ -87,6 +87,9 @@ export default function GuestHomeScreen({ navigation }) {
                 <Ionicons name="notifications-outline" size={30} color="#fff" />
                 {unreadCount > 0 && <View style={styles.hdrBadgeDot} />}
               </TouchableOpacity>
+              <TouchableOpacity style={styles.hdrSignInBtn} onPress={handleLogIn} activeOpacity={0.7}>
+                <Ionicons name="log-in-outline" size={35} color="#fff" />
+              </TouchableOpacity>
             </View>
           </View>
         </View>
@@ -103,7 +106,7 @@ export default function GuestHomeScreen({ navigation }) {
           </TouchableOpacity>
           <View style={styles.cardDivider} />
           <TouchableOpacity style={styles.cardRow} onPress={() => navigation.navigate('Hospital')} activeOpacity={0.82}>
-            <View style={styles.rowIcon}><Ionicons name="location" size={22} color="#27ae60" /></View>
+            <View style={styles.rowIcon}><Ionicons name="business" size={22} color="#27ae60" /></View>
             <View style={styles.rowText}><Text style={styles.rowTitle}>Nearby Hospitals</Text><Text style={styles.rowSub}>Find emergency care near you</Text></View>
             <Ionicons name="chevron-forward" size={18} color="#ccc" />
           </TouchableOpacity>
@@ -190,6 +193,8 @@ const styles = StyleSheet.create({
   hdrSub: { fontSize: 13, color: 'rgba(255,255,255,0.75)', marginTop: 0, fontStyle: 'italic' },
   hdrActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   hdrIconBtn: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center', position: 'relative' },
+  hdrSignInBtn: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center', position: 'relative' },
+  hdrSignInText: { fontSize: 13, fontWeight: '800', color: '#e74c3c' },
   hdrBadgeDot: { position: 'absolute', top: 8, right: 9, width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' },
 
   sectionTitle: { fontSize: 18, fontWeight: '800', color: '#1a1a2e' },

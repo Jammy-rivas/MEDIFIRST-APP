@@ -55,7 +55,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingTop: 24,
   },
-  hdrTextWrap: { flex: 1, margin: 7, },
+  hdrTextWrap: { flex: 1, margin: 7 },
   hdrTitle: { fontSize: 18, fontWeight: '900', color: '#fff', letterSpacing: 0.5 },
   hdrSub: { fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 1, fontStyle: 'italic' },
 });

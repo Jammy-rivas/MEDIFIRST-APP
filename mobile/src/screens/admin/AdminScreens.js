@@ -435,8 +435,8 @@ export function AdminHospitals({ navigation }) {
       await createHospital({ name: name.trim(), city: city.trim(), phone: phone.trim(), type: 'hospital', emergencyRoom: true });
       setName(''); setCity(''); setPhone('');
       await load();
-    } catch {
-      Alert.alert('Error', 'Could not add hospital.');
+    } catch (e) {
+      Alert.alert('Error', e?.response?.data?.message || e?.message || 'Could not add hospital.');
     } finally {
       setSaving(false);
     }
@@ -489,14 +489,12 @@ export function AdminHospitals({ navigation }) {
   return (
     <View style={scr.root}>
       <Header title="Hospital Locator Data" onBack={() => goBackSafe(navigation)} />
-      <Text style={[scr.note, { marginHorizontal: 16, marginTop: 10 }]}>
-      </Text>
 
       <View style={scr.formBox}>
         <Text style={scr.formTitle}>Add New Emergency Facility</Text>
-        <TextInput style={scr.input} placeholder="Hospital Name" placeholderTextColor="#94a3b8" value={name} onChangeText={setName} />
-        <TextInput style={scr.input} placeholder="City / Location" placeholderTextColor="#94a3b8" value={city} onChangeText={setCity} />
-        <TextInput style={scr.input} placeholder="Phone Number" placeholderTextColor="#94a3b8" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+        <TextInput style={scr.input} placeholder="Hospital name" placeholderTextColor="#94a3b8" value={name} onChangeText={setName} />
+        <TextInput style={scr.input} placeholder="City or location" placeholderTextColor="#94a3b8" value={city} onChangeText={setCity} />
+        <TextInput style={scr.input} placeholder="Phone number" placeholderTextColor="#94a3b8" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
         <TouchableOpacity style={scr.addBtn} onPress={add} disabled={saving} activeOpacity={0.85}>
           {saving ? <ActivityIndicator color="#fff" /> : <Text style={scr.addBtnTxt}>Save Hospital</Text>}
         </TouchableOpacity>
@@ -506,14 +504,14 @@ export function AdminHospitals({ navigation }) {
         {list.length === 0 ? (
           <Text style={scr.empty}>No hospitals in the directory yet.</Text>
         ) : (
-                    list.map((h, i) => (
+          list.map((h, i) => (
             <Card
               key={h._id || i}
-              icon="call"
-              iconColor="#e74c3c"
-              iconBg="#fdecea"
-              title={h.name}
-              subtitle={`${h.number}${h.description ? ` · ${h.description}` : ''}`}
+              icon="business"
+              iconColor="#000"
+              iconBg="transparent"
+              title={h.name || 'Unnamed hospital'}
+                            subtitle={[h.city, h.phone].filter(Boolean).join(' · ') || 'No city or phone listed'}
               right={
                 <View style={scr.textBtns}>
                   <TouchableOpacity onPress={() => openEdit(h)} activeOpacity={0.6}>
@@ -537,9 +535,9 @@ export function AdminHospitals({ navigation }) {
         onSave={saveEdit}
         onChange={(key, value) => setEditing((p) => ({ ...p, [key]: value }))}
         fields={[
-          { key: 'name', label: 'Hospital Name', value: editing?.name || '', placeholder: 'Hospital name' },
-          { key: 'city', label: 'City / Location', value: editing?.city || '', placeholder: 'City or location' },
-          { key: 'phone', label: 'Phone Number', value: editing?.phone || '', placeholder: 'Phone number', keyboardType: 'phone-pad' },
+          { key: 'name', label: 'Hospital name', value: editing?.name || '', placeholder: 'Hospital name' },
+          { key: 'city', label: 'City or location', value: editing?.city || '', placeholder: 'City or location' },
+          { key: 'phone', label: 'Phone number', value: editing?.phone || '', placeholder: 'Phone number', keyboardType: 'phone-pad' },
         ]}
       />
     </View>
@@ -670,7 +668,7 @@ export function AdminChatbot({ navigation }) {
       <Header title="AI Chatbot Knowledge Base" onBack={() => goBackSafe(navigation)} />
       <ScrollView contentContainerStyle={scr.pad}>
         <View style={scr.formBox}>
-          <Text style={scr.formTitle}>Add Keyword-Triggered Response</Text>
+          <Text style={scr.formTitle}>Add Keyword Triggered Response</Text>
           <TextInput style={scr.input} placeholder="Intent (e.g. cpr_steps)" placeholderTextColor="#94a3b8" value={intent} onChangeText={setIntent} autoCapitalize="none" />
           <TextInput style={scr.input} placeholder="Category (e.g. cpr)" placeholderTextColor="#94a3b8" value={category} onChangeText={setCategory} autoCapitalize="none" />
           <TextInput style={scr.input} placeholder="Keywords, comma separated (e.g. cpr, cardiac arrest)" placeholderTextColor="#94a3b8" value={keywords} onChangeText={setKeywords} autoCapitalize="none" />
@@ -687,8 +685,8 @@ export function AdminChatbot({ navigation }) {
             <Card
               key={c._id || i}
               icon="chatbubbles"
-              iconColor={c.isActive ? '#d35400' : '#94a3b8'}
-              iconBg="#fdf2e9"
+              iconColor={c.isActive ? '#e74c3c' : '#94a3b8'}
+              iconBg="transparent"
               title={c.intent}
               subtitle={`${c.category ? `${c.category} · ` : ''}Priority ${c.priority ?? 0} · ${(c.keywords || []).join(', ') || 'no keywords'}`}
               right={
@@ -994,7 +992,7 @@ export function AdminHotlines({ navigation }) {
               key={h._id || i}
               icon="call"
               iconColor="#e74c3c"
-              iconBg="#fdecea"
+              iconBg="#transparent"
               title={h.name}
               subtitle={`${h.number}${h.description ? ` · ${h.description}` : ''}`}
               right={

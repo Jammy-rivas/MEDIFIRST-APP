@@ -89,8 +89,8 @@ export default function HistoryScreen() {
           </View>
         ) : calls.length === 0 ? (
           <View style={s.emptyState}>
-            <View style={[s.emptyIconBox, { backgroundColor: '#fdecea' }]}>
-              <Ionicons name="call-outline" size={32} color="#e74c3c" />
+            <View style={[s.emptyIconBox, { backgroundColor: 'transparent' }]}>
+              <Ionicons name="call-outline" size={35} color="#e74c3c" />
             </View>
             <Text style={s.emptyTitle}>No Calls Yet</Text>
             <Text style={s.emptyDesc}>Calls made through this app will appear here.</Text>

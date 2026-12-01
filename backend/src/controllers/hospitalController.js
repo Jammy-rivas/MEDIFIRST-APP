@@ -1,5 +1,7 @@
 const Hospital = require('../models/Hospital');
-const { recordActivity } = require('./activityLogController');
+const User = require('../models/User');
+const { logSystemEvent } = require('../utils/systemLogger');
+const { deviceOf, actorOf } = require('../utils/requestDevice');
 
 const SEARCH_RADIUS = 5000;
 const CACHE_MS = 30 * 60 * 1000;
@@ -33,16 +35,18 @@ const pickHospitalFields = (body = {}) => {
 // Escapes characters that have special meaning in a regular expression.
 const escapeRegex = (text = '') => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Logs an action without letting a logging error fail the request.
-const safeLog = async (args) => {
+// Who did the action, shown in System Logs.
+const safeLog = async (req, entry) => {
   try {
-    await recordActivity(args);
+    await logSystemEvent(req, {
+      ...entry,
+      actor: await actorOf(req),
+      device: { deviceName: await deviceOf(req) },
+    });
   } catch (e) {
-    console.error('Activity log failed:', e.message);
+    console.error('System log failed:', e.message);
   }
 };
-
-// ── Nearby search (OpenStreetMap, run on the server) ──
 
 function buildAddress(tags) {
   const parts = [tags['addr:housenumber'], tags['addr:street'], tags['addr:city'] || tags['addr:suburb']].filter(Boolean);
@@ -207,7 +211,14 @@ exports.createHospital = async (req, res) => {
     if (data.isActive === undefined) data.isActive = true;
 
     const h = await Hospital.create(data);
-    await safeLog({ action: 'hospital_created', category: 'hospital', description: `Added ${h.name}`, user: req.userId, req });
+
+    await safeLog(req, {
+      type: 'hospital',
+      action: 'hospital_created',
+      description: `Added hospital "${h.name}"`,
+      target: { model: 'Hospital', id: String(h._id) },
+    });
+
     res.status(201).json({ success: true, message: 'Hospital added.', hospital: h });
   } catch (e) {
     res.status(500).json({ success: false, message: 'Server error', error: e.message });
@@ -225,7 +236,13 @@ exports.updateHospital = async (req, res) => {
     const h = await Hospital.findByIdAndUpdate(req.params.id, data, { new: true, runValidators: true });
     if (!h) return res.status(404).json({ success: false, message: 'Hospital not found.' });
 
-    await safeLog({ action: 'hospital_updated', category: 'hospital', description: `Updated ${h.name}`, user: req.userId, req });
+    await safeLog(req, {
+      type: 'hospital',
+      action: 'hospital_updated',
+      description: `Updated hospital "${h.name}"`,
+      target: { model: 'Hospital', id: String(h._id) },
+    });
+
     res.json({ success: true, message: 'Hospital updated.', hospital: h });
   } catch (e) {
     res.status(500).json({ success: false, message: 'Server error', error: e.message });
@@ -237,7 +254,13 @@ exports.deleteHospital = async (req, res) => {
     const h = await Hospital.findByIdAndDelete(req.params.id);
     if (!h) return res.status(404).json({ success: false, message: 'Hospital not found.' });
 
-    await safeLog({ action: 'hospital_deleted', category: 'hospital', description: `Removed ${h.name}`, user: req.userId, req });
+    await safeLog(req, {
+      type: 'hospital',
+      action: 'hospital_deleted',
+      description: `Deleted hospital "${h.name}"`,
+      target: { model: 'Hospital', id: String(h._id) },
+    });
+
     res.json({ success: true, message: 'Hospital deleted.' });
   } catch (e) {
     res.status(500).json({ success: false, message: 'Server error', error: e.message });

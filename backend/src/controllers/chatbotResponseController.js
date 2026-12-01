@@ -1,5 +1,5 @@
 const ChatbotResponse = require('../models/ChatbotResponse');
-const { logSystemEvent } = require('../utils/systemLogger');
+const { logSystemEvent, sanitizeDeviceName } = require('../utils/systemLogger');
 
 const DISCLAIMER =
   '⚠️ Disclaimer: I am an AI assistant, not a licensed medical professional. This information is for general first-aid education and is not a substitute for professional medical advice, diagnosis, or treatment. In an emergency, call 911 or your local emergency number.';
@@ -68,6 +68,7 @@ exports.create = async (req, res) => {
       type: 'admin_action',
       action: 'chatbot_response_created',
       description: `Chatbot response "${doc.intent}" added`,
+      device: { deviceName: sanitizeDeviceName(req.headers['x-device-name']) },
       actor: { userId: req.userId, role: 'admin' },
       target: { model: 'ChatbotResponse', id: String(doc._id) },
     });
@@ -112,6 +113,7 @@ exports.update = async (req, res) => {
       action,
       description: `Chatbot response "${doc.intent}" ${action.replace('chatbot_response_', '')}`,
       actor: { userId: req.userId, role: 'admin' },
+      device: { deviceName: sanitizeDeviceName(req.headers['x-device-name']) },
       target: { model: 'ChatbotResponse', id: String(doc._id) },
     });
 
@@ -135,6 +137,7 @@ exports.remove = async (req, res) => {
       action: 'chatbot_response_deleted',
       description: `Chatbot response "${doc.intent}" deleted`,
       actor: { userId: req.userId, role: 'admin' },
+      device: { deviceName: sanitizeDeviceName(req.headers['x-device-name']) },
       target: { model: 'ChatbotResponse', id: String(doc._id) },
     });
 

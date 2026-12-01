@@ -804,6 +804,6 @@ const styles = StyleSheet.create({
   guideChipsWrap: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f0f0f0' },
   guideChipsLabel: { fontSize: 11, color: '#666', fontWeight: '600', marginBottom: 6 },
   guideChipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  guideChip: { backgroundColor: '#e74c3c', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12 },
-  guideChipText: { fontSize: 12, color: '#fff', fontWeight: '600' },
+   guideChip: { backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 2 },
+  guideChipText: { fontSize: 12, color: '#e74c3c', fontWeight: '600', textDecorationLine: 'underline' },
 });

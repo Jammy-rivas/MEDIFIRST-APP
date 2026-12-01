@@ -10,8 +10,6 @@ import OfflineDownloadPrompt from '../components/OfflineDownloadPrompt';
 export default function AppNavigator() {
   const { isAuthenticated, isGuest, role, authInitialRoute, user } = useSelector((state) => state.auth);
 
-  // Single source of truth for the device StatusBar.
-  // Admin uses a dark bar; everyone else uses a light bar.
   const isAdmin = isAuthenticated && !isGuest && role === 'admin';
 
   // Guests and registered users see the download prompt. Admins do not.

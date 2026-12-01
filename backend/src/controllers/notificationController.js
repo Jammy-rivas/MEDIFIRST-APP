@@ -1,7 +1,7 @@
 const Notification = require('../models/Notification');
 const { recordActivity } = require('./activityLogController');
 const { logSystemEvent } = require('../utils/systemLogger');
-
+const { deviceOf, actorOf } = require('../utils/requestDevice');
 // GET /api/user/notifications  → current user's notifications (+ active broadcasts)
 exports.getMyNotifications = async (req, res) => {
   try {
@@ -72,11 +72,12 @@ exports.createNotification = async (req, res) => {
     });
 
     // Broadcast log (shows under System Logs → Broadcast)
-    await logSystemEvent(req, {
+        await logSystemEvent(req, {
       type: 'broadcast',
       action: 'notification_sent',
       description: `Broadcast "${notif.title}" sent (${notif.type})`,
-      actor: { userId: req.userId, role: 'admin' },
+      actor: await actorOf(req),
+      device: { deviceName: await deviceOf(req) },
       target: { model: 'Notification', id: String(notif._id) },
     });
 

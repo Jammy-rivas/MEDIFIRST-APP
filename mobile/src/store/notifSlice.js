@@ -1,8 +1,12 @@
 import { createSlice } from '@reduxjs/toolkit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const SEEN_KEY = 'medifirst_seen_alert_ids';
+const SEEN_BASE = 'medifirst_seen_alert_ids';
+const DISMISSED_BASE = 'medifirst_dismissed_alert_ids';
 const GUEST_SEEN_KEY = 'medifirst_guest_seen_alert_ids';
+
+// Each account gets its own keys, so read/deleted state survives logout and login.
+const keyFor = (base, userId) => `${base}_${userId || 'guest'}`;
 
 const initialState = {
   unread: 0,
@@ -23,93 +27,46 @@ const notifSlice = createSlice({
 
 export const { setUnread, clearUnread } = notifSlice.actions;
 
-// ── helpers (persist seen IDs in AsyncStorage so badge survives reload) ──
-const DISMISSED_KEY = 'medifirst_dismissed_alert_ids';
-
-export const loadSeenIds = async () => {
+const readIds = async (key) => {
   try {
-    const raw = await AsyncStorage.getItem(SEEN_KEY);
+    const raw = await AsyncStorage.getItem(key);
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
   }
 };
 
-export const loadGuestSeenIds = async () => {
+const addIds = async (key, newIds) => {
   try {
-    const raw = await AsyncStorage.getItem(GUEST_SEEN_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const existing = await readIds(key);
+    const merged = [...new Set([...existing, ...newIds])];
+    await AsyncStorage.setItem(key, JSON.stringify(merged));
   } catch {
-    return [];
+    // ignore
   }
 };
 
-export const loadDismissedIds = async () => {
-  try {
-    const raw = await AsyncStorage.getItem(DISMISSED_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-};
+export const loadSeenIds = (userId) => readIds(keyFor(SEEN_BASE, userId));
+export const loadDismissedIds = (userId) => readIds(keyFor(DISMISSED_BASE, userId));
+export const loadGuestSeenIds = () => readIds(GUEST_SEEN_KEY);
 
 export const computeUnread = (items, seenIds) => {
   const seen = new Set(seenIds);
   return items.filter((n) => !seen.has(n._id)).length;
 };
 
-export const markAllSeen = async (items) => {
-  try {
-    const ids = items.map((n) => n._id);
-    await AsyncStorage.setItem(SEEN_KEY, JSON.stringify(ids));
-  } catch {
-    // ignore
-  }
-};
+export const markAllSeen = (items, userId) =>
+  addIds(keyFor(SEEN_BASE, userId), items.map((n) => n._id));
 
-export const markGuestAllSeen = async (items) => {
-  try {
-    const ids = items.map((n) => n._id);
-    await AsyncStorage.setItem(GUEST_SEEN_KEY, JSON.stringify(ids));
-  } catch {
-    // ignore
-  }
-};
+export const markOneSeen = (id, userId) =>
+  addIds(keyFor(SEEN_BASE, userId), [id]);
 
-export const markOneSeen = async (id) => {
-  try {
-    const ids = await loadSeenIds();
-    if (!ids.includes(id)) {
-      ids.push(id);
-      await AsyncStorage.setItem(SEEN_KEY, JSON.stringify(ids));
-    }
-  } catch {
-    // ignore
-  }
-};
+export const markOneDismissed = (id, userId) =>
+  addIds(keyFor(DISMISSED_BASE, userId), [id]);
 
-export const markGuestOneSeen = async (id) => {
-  try {
-    const ids = await loadGuestSeenIds();
-    if (!ids.includes(id)) {
-      ids.push(id);
-      await AsyncStorage.setItem(GUEST_SEEN_KEY, JSON.stringify(ids));
-    }
-  } catch {
-    // ignore
-  }
-};
+export const markGuestAllSeen = (items) =>
+  addIds(GUEST_SEEN_KEY, items.map((n) => n._id));
 
-export const markOneDismissed = async (id) => {
-  try {
-    const ids = await loadDismissedIds();
-    if (!ids.includes(id)) {
-      ids.push(id);
-      await AsyncStorage.setItem(DISMISSED_KEY, JSON.stringify(ids));
-    }
-  } catch {
-    // ignore
-  }
-};
+export const markGuestOneSeen = (id) => addIds(GUEST_SEEN_KEY, [id]);
 
 export default notifSlice.reducer;

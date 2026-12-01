@@ -1,12 +1,23 @@
 const User = require('../models/User');
 const FirstAidGuide = require('../models/FirstAidGuide');
-const { logSystemEvent } = require('../utils/systemLogger');
-
+const { logSystemEvent, sanitizeDeviceName } = require('../utils/systemLogger');
+const { deviceOf, actorOf } = require('../utils/requestDevice');
 const BUILTIN_CATEGORIES = ['cpr', 'choking', 'burns', 'bleeding', 'fractures', 'seizures', 'stroke'];
 
 const normCat = (c = '') => {
   const v = String(c).toLowerCase().trim();
   return v === 'seizure' ? 'seizures' : v;
+};
+
+// Who performed the action, shown in System Logs.
+const adminActor = async (req) => {
+  const u = await User.findById(req.userId).select('firstName lastName email role').lean();
+  return {
+    userId: req.userId,
+    name: u ? `${u.firstName} ${u.lastName}`.trim() : '',
+    email: u?.email || '',
+    role: u?.role || 'admin',
+  };
 };
 
 // GET /api/admin/stats
@@ -70,7 +81,8 @@ exports.setUserActive = async (req, res) => {
       type: 'admin_action',
       action: active ? 'user_enabled' : 'user_disabled',
       description: `${active ? 'Enabled' : 'Disabled'} account of ${name} (${user.email})`,
-      actor: { userId: req.userId, role: 'admin' },
+      device: { deviceName: await deviceOf(req) },
+      actor: await actorOf(req),
       target: { model: 'User', id: String(user._id) },
     });
 
@@ -103,7 +115,8 @@ exports.deleteUser = async (req, res) => {
       type: 'admin_action',
       action: 'user_deleted',
       description: `Deleted account of ${name} (${email})`,
-      actor: { userId: req.userId, role: 'admin' },
+      device: { deviceName: await deviceOf(req) },
+      actor: await actorOf(req),
       target: { model: 'User', id: String(req.params.id) },
     });
 

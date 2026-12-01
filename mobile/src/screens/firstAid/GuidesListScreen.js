@@ -171,21 +171,7 @@ export default function GuidesListScreen({ navigation, route }) {
 
       <SafeAreaView style={styles.appHeader}>
         <View style={styles.hdrInner}>
-          <TouchableOpacity
-            onPress={() => {
-              if (navigation.canGoBack()) {
-                navigation.goBack();
-              } else {
-                navigation.navigate('Home');
-              }
-            }}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            activeOpacity={0.7}
-            style={styles.hdrIconBtn}
-          >
-            <Ionicons name="chevron-back" size={24} color="#fff" />
-          </TouchableOpacity>
-
+        
           <View style={{ flex: 1, marginLeft: 6 }}>
             <Text style={styles.hdrTitle}>First Aid Guides</Text>
             <Text style={styles.hdrSub}>Step-by-step first aid instructions</Text>

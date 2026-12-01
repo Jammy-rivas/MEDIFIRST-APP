@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
   ScrollView, Alert, Linking, Image,
@@ -12,6 +12,10 @@ import { logout } from '../../store/authSlice';
 import api from '../../api/axiosConfig';
 import useCallLogger from '../../utils/useCallLogger';
 import { reportEvent } from '../../utils/activityReporter';
+import { getUserNotifications } from '../../api/adminApi';
+import {
+  setUnread, computeUnread, loadSeenIds, loadDismissedIds,
+} from '../../store/notifSlice';
 
 // Removes spaces, dashes, dots and brackets so the messages app reads the number.
 const cleanNumber = (n) => String(n || '').replace(/[\s\-().]/g, '');
@@ -88,11 +92,30 @@ export default function UserHomeScreen({ navigation }) {
     }
   }, [isGuest]);
 
-  // Refresh the contacts each time this screen is shown, so the subtitle updates after a contact is added in Profile.
+  // Recalculates the notification badge from the server list, the seen IDs,
+  // and the dismissed IDs for this user.
+  const refreshUnreadCount = useCallback(async () => {
+    try {
+      const d = await getUserNotifications();
+      const list = d.notifications || [];
+      const [seen, dismissed] = await Promise.all([
+        loadSeenIds(user?._id),
+        loadDismissedIds(user?._id),
+      ]);
+      const visible = list.filter((n) => !dismissed.includes(n._id));
+      dispatch(setUnread(computeUnread(visible, seen)));
+    } catch {
+      // Keep the current badge if the request fails.
+    }
+  }, [dispatch, user?._id]);
+
+  // Refresh the contacts and the badge each time this screen is shown,
+  // so the subtitle and the dot stay correct after returning from other screens.
   useFocusEffect(
     useCallback(() => {
       loadContacts();
-    }, [loadContacts])
+      refreshUnreadCount();
+    }, [loadContacts, refreshUnreadCount])
   );
 
   // Asks for location permission when the app opens (used by Nearby Hospitals and Notify My Contacts).
@@ -218,7 +241,7 @@ export default function UserHomeScreen({ navigation }) {
                 onPress={handleOpenNotifications}
                 activeOpacity={0.7}
               >
-                <Ionicons name="notifications-outline" size={30} color="#fff" />
+                <Ionicons name="notifications-outline" size={32} color="#fff" />
                 {unreadCount > 0 && <View style={styles.hdrBadgeDot} />}
               </TouchableOpacity>
               <TouchableOpacity
@@ -226,7 +249,7 @@ export default function UserHomeScreen({ navigation }) {
                 onPress={handleLogout}
                 activeOpacity={0.7}
               >
-                <Ionicons name="log-out-outline" size={30} color="#fff" />
+                <Ionicons name="log-out-outline" size={32} color="#fff" />
               </TouchableOpacity>
             </View>
           </View>

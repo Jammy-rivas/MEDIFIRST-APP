@@ -1,16 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  TextInput,
-  RefreshControl,
-  ActivityIndicator,
-  Alert,
-  StatusBar,
-  Platform,
+  View,Text, ScrollView, TouchableOpacity, StyleSheet, TextInput,
+  RefreshControl, ActivityIndicator, Alert,StatusBar, Platform,
   SafeAreaView,
   Modal,
 } from 'react-native';
@@ -19,16 +10,11 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { logout } from '../../store/authSlice';
 import {
-  getAdminStats,
-  getAdminUsers,
-  getAdminReports,
-  createNotification,
-  deleteNotification,
-  getAdminNotifications,
-  getAllGuidesAdmin,
-  getAdminHotlines,
-  getSystemSettings,
+  getAdminStats, getAdminUsers, getAdminReports, createNotification,
+  deleteNotification, getAdminNotifications, getAllGuidesAdmin,
+  getAdminHotlines, getSystemSettings,
 } from '../../api/adminApi';
+import { mergeWithCatalog } from '../../data/guideMerge';
 import { LOCAL_GUIDES } from '../firstAid/GuidesListScreen';
 
 // Shown only while the server is unreachable.
@@ -71,7 +57,7 @@ export default function AdminHomeScreen({ navigation }) {
         getSystemSettings(),
       ]);
 
-      if (st.status === 'fulfilled' && st.value?.data) setStats(st.value.data);
+            if (st.status === 'fulfilled' && st.value?.data?.data) setStats(st.value.data.data);
       if (us.status === 'fulfilled' && us.value?.users) setUsers(us.value.users);
       if (rp.status === 'fulfilled' && rp.value?.reports) setReports(rp.value.reports);
       if (gd.status === 'fulfilled' && gd.value?.guides?.length) setGuides(gd.value.guides);
@@ -163,7 +149,7 @@ export default function AdminHomeScreen({ navigation }) {
   }
 
   const userCount = users.length || stats?.totalUsers || 0;
-  const guideCount = guides.length || stats?.totalGuides || 0;
+  const guideCount = mergeWithCatalog(guides, { includeHidden: true }).length;
   const reportCount = reports.length;
   const feedbackCount = reports.filter((r) => (r.type || '') === 'feedback').length;
   const concernCount = reports.filter((r) => (r.type || '') !== 'feedback').length;
@@ -263,7 +249,7 @@ export default function AdminHomeScreen({ navigation }) {
               </TouchableOpacity>
 
               <TouchableOpacity style={s.quickCard} onPress={() => navigation.navigate('AdminHospitals')} activeOpacity={0.8}>
-                <Ionicons name="location" size={22} color="#27ae60" />
+                <Ionicons name="business" size={20} color="green" style={s.menuIcon} />
                 <Text style={s.quickTitle}>Hospitals</Text>
                 <Text style={s.quickSub}>Locator facilities</Text>
               </TouchableOpacity>
@@ -351,7 +337,7 @@ export default function AdminHomeScreen({ navigation }) {
               </TouchableOpacity>
               <View style={s.divider} />
               <TouchableOpacity style={s.menuRow} onPress={() => navigation.navigate('AdminHospitals')} activeOpacity={0.8}>
-                <Ionicons name="location" size={20} color="#27ae60" style={s.menuIcon} />
+                <Ionicons name="business" size={20} color="green" style={s.menuIcon} />
                 <View style={{ flex: 1 }}>
                   <Text style={s.menuTitle}>Hospital Locator Database</Text>
                   <Text style={s.menuSub}>Manage Hospital Location</Text>
@@ -360,7 +346,7 @@ export default function AdminHomeScreen({ navigation }) {
               </TouchableOpacity>
               <View style={s.divider} />
               <TouchableOpacity style={s.menuRow} onPress={() => navigation.navigate('AdminChatbot')} activeOpacity={0.8}>
-                <Ionicons name="chatbubbles" size={20} color="#d35400" style={s.menuIcon} />
+                <Ionicons name="chatbubbles" size={20} color="#e74c3c" style={s.menuIcon} />
                 <View style={{ flex: 1 }}>
                   <Text style={s.menuTitle}>AI Chatbot Knowledge & Prompts</Text>
                   <Text style={s.menuSub}>Tune emergency assistant answers</Text>

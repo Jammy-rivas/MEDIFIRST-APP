@@ -163,7 +163,7 @@ export default function ContactsScreen() {
   const renderContact = (c) => (
     <TouchableOpacity key={c._id} style={s.contactCard} onPress={() => setViewContact(c)} activeOpacity={0.85}>
       <View style={s.contactAvatar}>
-        <Ionicons name="person" size={24} color="#fff" />
+        <Ionicons name="person" size={40} color="gray" />
       </View>
 
       <View style={s.contactBody}>
@@ -329,8 +329,8 @@ export default function ContactsScreen() {
 
             {!showForm && contacts.length === 0 && (
               <View style={s.emptyState}>
-                <View style={[s.emptyIconBox, { backgroundColor: '#e8f4fb' }]}>
-                  <Ionicons name="people-outline" size={32} color="#2980b9" />
+                <View style={[s.emptyIconBox, { backgroundColor: 'transparent' }]}>
+                  <Ionicons name="people-outline" size={40} color="#2980b9" />
                 </View>
                 <Text style={s.emptyTitle}>No Contacts Yet</Text>
                 <Text style={s.emptyDesc}>Add emergency contacts so responders can reach your family.</Text>
@@ -452,7 +452,7 @@ const s = StyleSheet.create({
   addBtn:          { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#f1f5f9', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0' },
   addBtnTxt:       { color: '#1e293b', fontSize: 12, fontWeight: '700' },
   contactCard:     { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 16, padding: 14, marginBottom: 10, alignItems: 'center', elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 6 },
-  contactAvatar:   { width: 48, height: 48, borderRadius: 15, backgroundColor: '#94a3b8', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  contactAvatar:   { width: 50, height: 50, borderRadius: 15, backgroundColor: 'transparent', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   contactBody:     { flex: 1 },
   contactName:     { fontSize: 14, fontWeight: '800', color: '#1a1a2e', marginBottom: 4 },
   contactMeta:     { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 2 },
@@ -481,6 +481,6 @@ const s = StyleSheet.create({
   delBtn:          { width: 34, height: 34, borderRadius: 11, backgroundColor: '#fdecea', justifyContent: 'center', alignItems: 'center' },
   emptyState:  { alignItems: 'center', paddingVertical: 44 },
   emptyIconBox:{ width: 68, height: 68, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginBottom: 14 },
-  emptyTitle:  { fontSize: 15, fontWeight: '800', color: '#ccc', marginBottom: 6 },
+  emptyTitle:  { fontSize: 16, fontWeight: '800', color: '#1a1a2e', marginBottom: 5 },
   emptyDesc:   { fontSize: 13, color: '#bbb', textAlign: 'center', lineHeight: 20, paddingHorizontal: 30 },
 });

@@ -49,7 +49,7 @@ function ProfileMenu() {
                 <Image source={{ uri: profileImage }} style={s.avatarImg} />
               ) : (
                 <View style={s.avatarFallback}>
-                  <Ionicons name="person" size={56} color="#fff" />
+                  <Ionicons name="person" size={60} color="#fff" />
                 </View>
               )}
               <View style={s.cameraPin}>
@@ -123,7 +123,7 @@ const s = StyleSheet.create({
 
   avatarWrap:     { position: 'relative' },
   avatarImg:      { width: 88, height: 88, borderRadius: 44, borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)', overflow: 'hidden', resizeMode: 'cover' },
-  avatarFallback: { width: 88, height: 88, borderRadius: 44, backgroundColor: '#e74c3c', justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#fff', overflow: 'hidden' },
+  avatarFallback: { width: 88, height: 88, borderRadius: 44, backgroundColor: 'transparent', justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#fff', overflow: 'hidden' },
   cameraPin:      { position: 'absolute', bottom: 2, right: 2, width: 22, height: 22, borderRadius: 13, backgroundColor: '#27ae60', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#e74c3c' },
 
   hdrMeta:       { flex: 1 },

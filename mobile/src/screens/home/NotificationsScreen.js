@@ -4,7 +4,7 @@ import {
   ActivityIndicator, TouchableOpacity, Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useNavigation } from '@react-navigation/native';
 import { getUserNotifications } from '../../api/adminApi';
 import {
@@ -25,6 +25,7 @@ const FILTERS = ['All', 'Emergency', 'Alerts', 'Updates'];
 export default function NotificationsScreen() {
   const dispatch = useDispatch();
   const navigation = useNavigation();
+  const userId = useSelector((state) => state.auth.user?._id);
 
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -33,12 +34,15 @@ export default function NotificationsScreen() {
   const [seenIds, setSeenIds] = useState([]);
   const [dismissedIds, setDismissedIds] = useState([]);
 
-  // Fetches the broadcasts. Does not mark anything as read, so it never triggers another fetch.
+  // Fetches the broadcasts. Does not mark anything as read.
   const load = useCallback(async () => {
     try {
       const d = await getUserNotifications();
       const list = d.notifications || [];
-      const [seen, dismissed] = await Promise.all([loadSeenIds(), loadDismissedIds()]);
+      const [seen, dismissed] = await Promise.all([
+        loadSeenIds(userId),
+        loadDismissedIds(userId),
+      ]);
       setItems(list);
       setSeenIds(seen);
       setDismissedIds(dismissed);
@@ -50,16 +54,16 @@ export default function NotificationsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [dispatch]);
+  }, [dispatch, userId]);
 
   // Marks one broadcast as read when the user taps it.
   const handleMarkRead = useCallback(async (id) => {
-    await markOneSeen(id);
+    await markOneSeen(id, userId);
     const next = [...new Set([...seenIds, id])];
     setSeenIds(next);
     const visible = items.filter((n) => !dismissedIds.includes(n._id));
     dispatch(setUnread(computeUnread(visible, next)));
-  }, [dispatch, seenIds, items, dismissedIds]);
+  }, [dispatch, seenIds, items, dismissedIds, userId]);
 
   // Removes a notification from this user's view only.
   const handleDeleteNotification = useCallback((id, title) => {
@@ -72,7 +76,7 @@ export default function NotificationsScreen() {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
-            await markOneDismissed(id);
+            await markOneDismissed(id, userId);
             const nextDismissed = [...new Set([...dismissedIds, id])];
             setDismissedIds(nextDismissed);
             const visible = items.filter((n) => !nextDismissed.includes(n._id));
@@ -81,23 +85,24 @@ export default function NotificationsScreen() {
         },
       ]
     );
-  }, [dismissedIds, items, seenIds, dispatch]);
+  }, [dismissedIds, items, seenIds, dispatch, userId]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  // After the first load, mark the visible broadcasts as read after a short delay so NEW shows briefly.
+  // After the first load, mark the visible broadcasts as read after a short delay
+  // so the NEW label shows briefly. The timer is not cancelled on unmount, so
+  // leaving the screen quickly still marks everything as read.
   useEffect(() => {
     if (loading) return;
     const visible = items.filter((n) => !dismissedIds.includes(n._id));
     if (visible.length === 0) return;
-    const t = setTimeout(async () => {
-      await markAllSeen(visible);
+    setTimeout(() => {
+      markAllSeen(visible, userId);
       setSeenIds(visible.map((n) => n._id));
       dispatch(clearUnread());
     }, 600);
-    return () => clearTimeout(t);
   }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filteredItems = useMemo(() => {

@@ -191,18 +191,15 @@ function MainTabs() {
         },
       })}
       screenOptions={({ route }) => ({
-        tabBarIcon: ({ focused, color, size }) => {
+                tabBarIcon: ({ focused, color, size }) => {
           const icons = {
-            Home:      focused ? 'home'    : 'home-outline',
-            Guides:    focused ? 'book'    : 'book-outline',
-            Hospital:  focused ? 'hospital-marker' : 'hospital-marker',
-            Emergency: focused ? 'warning' : 'warning-outline',
-            Profile:   focused ? 'person'  : 'person-outline',
+            Home:          focused ? 'home'          : 'home-outline',
+            Guides:        focused ? 'book'          : 'book-outline',
+            Hospital:      focused ? 'business'      : 'business-outline',
+            Emergency:     focused ? 'warning'       : 'warning-outline',
+            Profile:       focused ? 'person'        : 'person-outline',
             Notifications: focused ? 'notifications' : 'notifications-outline',
           };
-          if (route.name === 'Hospital') {
-            return <MaterialCommunityIcons name={icons.Hospital} size={size} color={color} />;
-          }
           return <Ionicons name={icons[route.name]} size={size} color={color} />;
         },
         tabBarActiveTintColor:   '#e74c3c',

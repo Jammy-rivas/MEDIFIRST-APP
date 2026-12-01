@@ -1,5 +1,3 @@
-// Text of the 7 built-in guides, used by the chatbot.
-// Keep these titles and steps the same as mobile\src\data\guideCatalog.js.
 const GUIDES = [
   {
     id: 'cpr',

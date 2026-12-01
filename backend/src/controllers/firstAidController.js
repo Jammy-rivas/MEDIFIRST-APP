@@ -1,5 +1,19 @@
 const FirstAidGuide = require('../models/FirstAidGuide');
-const { recordActivity } = require('./activityLogController');
+const { logSystemEvent } = require('../utils/systemLogger');
+const { deviceOf, actorOf } = require('../utils/requestDevice');
+
+// Logging never fails the request.
+const safeLog = async (req, entry) => {
+  try {
+    await logSystemEvent(req, {
+      ...entry,
+      actor: await actorOf(req),
+      device: { deviceName: await deviceOf(req) },
+    });
+  } catch (e) {
+    console.error('System log failed:', e.message);
+  }
+};
 
 exports.createGuide = async (req, res) => {
   try {
@@ -20,7 +34,14 @@ exports.createGuide = async (req, res) => {
       imageUrl,
       videoUrl,
     });
-    await recordActivity({ action: 'content_created', category: 'content', description: `Created guide "${guide.title}"`, user: req.userId, req });
+
+    await safeLog(req, {
+      type: 'guide',
+      action: 'guide_created',
+      description: `Created guide "${guide.title}"`,
+      target: { model: 'FirstAidGuide', id: String(guide._id) },
+    });
+
     res.status(201).json({ success: true, guide });
   } catch (e) {
     res.status(500).json({ success: false, message: 'Server error', error: e.message });
@@ -35,7 +56,14 @@ exports.updateGuide = async (req, res) => {
       { new: true, runValidators: true }
     );
     if (!guide) return res.status(404).json({ success: false, message: 'Guide not found.' });
-    await recordActivity({ action: 'content_updated', category: 'content', description: `Updated guide "${guide.title}"`, user: req.userId, req });
+
+    await safeLog(req, {
+      type: 'guide',
+      action: 'guide_updated',
+      description: `Updated guide "${guide.title}"`,
+      target: { model: 'FirstAidGuide', id: String(guide._id) },
+    });
+
     res.json({ success: true, guide });
   } catch (e) {
     res.status(500).json({ success: false, message: 'Server error', error: e.message });
@@ -46,15 +74,24 @@ exports.deleteGuide = async (req, res) => {
   try {
     const g = await FirstAidGuide.findByIdAndDelete(req.params.id);
     if (!g) return res.status(404).json({ success: false, message: 'Guide not found.' });
-    await recordActivity({ action: 'content_deleted', category: 'content', description: `Deleted "${g.title}"`, user: req.userId, req });
+
+    await safeLog(req, {
+      type: 'guide',
+      action: 'guide_deleted',
+      description: `Deleted guide "${g.title}"`,
+      target: { model: 'FirstAidGuide', id: String(g._id) },
+    });
+
     res.json({ success: true, message: 'Guide deleted.' });
-  } catch (e) { res.status(500).json({ success: false, message: 'Server error', error: e.message }); }
+  } catch (e) {
+    res.status(500).json({ success: false, message: 'Server error', error: e.message });
+  }
 };
 
 exports.getAllGuides = async (req, res) => {
   try {
     const { category, search, offline } = req.query;
-    let query = {};
+    const query = {};
     if (category) query.category = category;
     if (offline === 'true') query.isOfflineAvailable = true;
     if (search) query.$text = { $search: search };

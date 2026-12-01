@@ -1,9 +1,20 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Device from 'expo-device';
 
-// URL 
+// URL
 const SERVER_URL = 'http://192.168.1.33:5000';
 
 const API_BASE_URL = `${SERVER_URL}/api`;
+
+// Same device name the login screen sends (for example "SM-A546E").
+// Header values must be plain ASCII, so other characters are removed.
+const DEVICE_NAME = String(Device.modelName || Device.deviceName || '')
+  .replace(/[^\x20-\x7E]/g, '')
+  .trim();
+
+// Set once by the app at startup (see App.js). Called when the server rejects the login token.
+let onUnauthorized = null;
+export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
 
 const request = async (method, endpoint, data = null, options = {}) => {
   try {
@@ -19,6 +30,7 @@ const request = async (method, endpoint, data = null, options = {}) => {
     const headers = {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      ...(DEVICE_NAME ? { 'X-Device-Name': DEVICE_NAME } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
 
@@ -40,7 +52,10 @@ const request = async (method, endpoint, data = null, options = {}) => {
     }
 
     if (response.status === 401) {
+      // The account was deleted, reset, or the token is invalid. Clear the login and go to the login screen.
       await AsyncStorage.removeItem('token');
+      await AsyncStorage.removeItem('user');
+      if (typeof onUnauthorized === 'function' && token) onUnauthorized();
       const error = new Error(responseData.message || 'Unauthorized');
       error.response = { status: 401, data: responseData };
       throw error;

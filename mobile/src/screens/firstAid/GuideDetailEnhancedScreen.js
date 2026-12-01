@@ -1,10 +1,10 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, ActivityIndicator,
-  Alert, Linking, Modal, StatusBar, Dimensions, SafeAreaView, Platform, FlatList,
+  Linking, Modal, StatusBar, Dimensions, SafeAreaView, Platform, FlatList,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getGuideById, getAllGuides } from '../../api/firstAidApi';
+import { getAllGuides } from '../../api/firstAidApi';
 import { recordGuideView } from '../../api/guideViewApi';
 import { attachLocalImages, readSavedGuides } from '../../utils/offlineGuides';
 import { reportEvent } from '../../utils/activityReporter';
@@ -20,7 +20,6 @@ const INK_MUTED = '#6b7280';
 const SURFACE_BG = '#f8fafc';
 const CARD_BG = '#ffffff';
 const BORDER = '#e2e8f0';
-const PICTURE_BORDER = '#64748b';
 
 // Heading shown above the chooser options.
 const CHOOSER_TITLES = {
@@ -275,12 +274,21 @@ export default function GuideDetailScreen({ navigation, route }) {
   }, [guide?._id]);
 
   useEffect(() => {
+    let alive = true;
     if (localGuide) {
-      setGuide(withBundledImages(localGuide));
-      setLoading(false);
-      return;
+      (async () => {
+        // Swap internet picture links for the files saved on the phone, so offline pictures show.
+        const [withPictures] = await attachLocalImages([withBundledImages(localGuide)]);
+        if (alive) {
+          setGuide(withPictures);
+          setLoading(false);
+        }
+      })();
+      return () => { alive = false; };
+      
     }
     fetchGuide();
+    return () => { alive = false; };
   }, [guideId, localGuide]);
 
   useEffect(() => {
@@ -328,12 +336,8 @@ export default function GuideDetailScreen({ navigation, route }) {
     }
   };
 
-  const call911 = () => {
-    Alert.alert('Call Emergency Services', 'Do you want to place a call to emergency services right now?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Call Now', style: 'destructive', onPress: () => Linking.openURL('tel:911') },
-    ]);
-  };
+  // One tap dials 911 directly.
+  const call911 = () => Linking.openURL('tel:911');
 
   const handleImgError = (idx) => setImgErrors((prev) => ({ ...prev, [idx]: true }));
 
@@ -457,15 +461,6 @@ export default function GuideDetailScreen({ navigation, route }) {
           )}
         </ScrollView>
       )}
-
-      {!isPaging && !showChooser && (
-        <View style={styles.bottomBar}>
-          <TouchableOpacity style={styles.call911Btn} onPress={call911} activeOpacity={0.85}>
-            <Ionicons name="call" size={18} color="#fff" />
-            <Text style={styles.call911Text}>Call 911</Text>
-          </TouchableOpacity>
-        </View>
-      )}
     </SafeAreaView>
   );
 }
@@ -538,7 +533,7 @@ const pagerStyles = StyleSheet.create({
   stepBadgeText: { fontSize: 13, fontWeight: '800', color: '#fff' },
   title: { flex: 1, fontSize: 19, fontWeight: '800', color: INK_DARK, lineHeight: 25 },
 
-  // Outer frame: thick, dark border with rounded corners. Taller so the picture is easy to see.
+  // Outer frame: thin border, rounded corners.
   imageArea: {
     marginHorizontal: 16,
     height: SCREEN_HEIGHT * 0.48,
@@ -659,23 +654,4 @@ const styles = StyleSheet.create({
   },
   watchVideoTitle: { fontSize: 14.5, fontWeight: '800', color: INK_DARK },
   watchVideoDur: { fontSize: 12, color: INK_MUTED, marginTop: 2 },
-
-  bottomBar: {
-    backgroundColor: CARD_BG,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 12,
-    borderTopWidth: 1,
-    borderTopColor: BORDER,
-  },
-  call911Btn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: HEADER_RED,
-    borderRadius: 10,
-    paddingVertical: 14,
-  },
-  call911Text: { color: '#fff', fontSize: 15, fontWeight: '800' },
 });

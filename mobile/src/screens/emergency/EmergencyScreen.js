@@ -20,9 +20,6 @@ const EMERGENCY_NUMBERS = [
   { title: 'National Emergency Hotline', number: '911', sub: 'Police · Ambulance · Fire Department', icon: 'call', color: '#e74c3c' },
 ];
 
-// Protocols shown on the Emergency Center. They use the same guides as the First Aid Guides list.
-// Each one shows the guide's description and its steps (text only). They are NOT clickable,
-// so the user can read everything right here without leaving the Emergency Center.
 const PROTOCOL_ORDER = [
   { guideId: 'local_cpr', icon: 'heart' },
   { guideId: 'local_choking', icon: 'warning' },

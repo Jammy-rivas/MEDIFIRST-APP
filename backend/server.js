@@ -1,6 +1,7 @@
 require('dotenv').config();
 const mongoose = require('mongoose');
 const app = require('./src/app');
+const { logSystemEvent } = require('./src/utils/systemLogger');
 
 const PORT = process.env.PORT || 5000;
 
@@ -27,28 +28,23 @@ if (LOCAL_MONGO_URI) {
 }
 
 mongoose.connect(MONGODB_URI)
-  .then(async () => {
+  .then(() => {
     console.log(' MongoDB connected successfully');
     console.log(` Database: ${DB_DESCRIPTION} (${DB_MODE})`);
+
     app.listen(PORT, () => {
       console.log(` Server running on http://localhost:${PORT}`);
       console.log(` Environment: ${process.env.NODE_ENV || 'development'}`);
       console.log('');
-      console.log(' API Endpoints:');
-      console.log(`   POST   http://localhost:${PORT}/api/auth/register`);
-      console.log(`   POST   http://localhost:${PORT}/api/auth/login`);
-      console.log(`   GET    http://localhost:${PORT}/api/auth/me`);
-      console.log(`   POST   http://localhost:${PORT}/api/auth/logout`);
-      console.log(`   POST   http://localhost:${PORT}/api/auth/forgot-password`);
-      console.log(`   GET    http://localhost:${PORT}/api/auth/reset-password/:token `);
-      console.log(`   POST   http://localhost:${PORT}/api/auth/reset-password/:token`);
-      console.log(`   GET    http://localhost:${PORT}/api/first-aid`);
-      console.log(`   GET    http://localhost:${PORT}/api/hospitals`);
-      console.log(`   GET    http://localhost:${PORT}/api/chatbot/match`);
-      console.log(`   GET    http://localhost:${PORT}/api/admin/stats`);
-      console.log(`   GET    http://localhost:${PORT}/api/admin/activity`);
-      console.log('');
       console.log(' MediFirst API is ready!');
+
+      // Record the start-up under the System filter in System Logs.
+            logSystemEvent({ headers: {}, ip: 'server' }, {
+        type: 'system',
+        action: 'server_started',
+        description: `Backend started on port ${PORT} (${DB_DESCRIPTION})`,
+        actor: { name: 'MediFirst Server', email: '', role: 'system' },
+      }).catch((e) => console.error('System log failed:', e.message));
     });
   })
   .catch((err) => {

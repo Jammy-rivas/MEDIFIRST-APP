@@ -9,6 +9,7 @@ const FEATURES = [
   ['Hospital Locator', 'With your location on, see nearby hospitals with their name, address, and phone number, and open directions in Google Maps.'],
   ['One-Tap Emergency Calls', 'Call emergency hotlines and your emergency contacts with one tap.'],
   ['Emergency Contacts and Medical Profile', 'Save your emergency contacts, blood type, allergies, medical conditions, and emergency notes.'],
+  ['Emergency Center', 'Hotlines and first aid protocols you can read without leaving the screen.'],
   ['Location Sharing', 'Send your GPS location by SMS to your emergency contacts.'],
 ];
 

@@ -147,13 +147,10 @@ export const deleteHospital = async (id) => {
 
 // ── Chatbot responses (admin CRUD + public match) ──
 export const getChatbotResponses = async () =>
-  (await api.get('/admin/chatbot-responses')).data;
-
+  (await api.get('/chatbot-responses')).data;
 export const createChatbotResponse = async (data) =>
-  (await api.post('/admin/chatbot-responses', data)).data;
-
+  (await api.post('/chatbot-responses', data)).data;
 export const updateChatbotResponse = async (id, data) =>
-  (await api.put(`/admin/chatbot-responses/${id}`, data)).data;
-
+  (await api.put(`/chatbot-responses/${id}`, data)).data;
 export const deleteChatbotResponse = async (id) =>
-  (await api.delete(`/admin/chatbot-responses/${id}`)).data;
+  (await api.delete(`/chatbot-responses/${id}`)).data;
